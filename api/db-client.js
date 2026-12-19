@@ -1,47 +1,29 @@
-// Mock Supabase client for offline mode
-// Returns empty operations that won't break the API
+import { createClient } from '@supabase/supabase-js';
 
-let mockDb = {
-  agents: [],
-  tasks: [],
-  memories: [],
-  conversations: [],
-  catalog_items: [],
-  queue_jobs: [],
-  app_settings: [],
-  approvals: [],
-  schedules: [],
-};
+const url = process.env.SUPABASE_URL || process.env.VITE_SUPABASE_URL;
+const key = process.env.SUPABASE_SERVICE_ROLE_KEY || process.env.VITE_SUPABASE_ANON_KEY;
 
-const mockTable = {
-  select: (...args) => ({
-    eq: (...args) => ({
-      maybeSingle: () => Promise.resolve({ data: null, error: null }),
-      select: (...args) => ({
-        order: () => ({
-          limit: () => Promise.resolve({ data: [], error: null }),
-        }),
-      }),
-    }),
-    order: () => ({
-      limit: () => Promise.resolve({ data: [], error: null }),
-    }),
-    limit: () => Promise.resolve({ data: [], error: null }),
-  }),
-  insert: (data) => ({
-    select: () => Promise.resolve({ data: { id: Date.now(), ...data[0] }, error: null }),
-  }),
-  update: (data) => ({
-    eq: () => Promise.resolve({ data: { ...data }, error: null }),
-  }),
-  delete: () => ({
-    eq: () => Promise.resolve({ data: null, error: null }),
-  }),
-};
+if (!url || !key) {
+  throw new Error(`Supabase credentials missing. Set SUPABASE_URL and SUPABASE_SERVICE_ROLE_KEY/VITE_SUPABASE_ANON_KEY.`);
+}
 
-const createClient = () => ({
-  from: (table) => mockTable,
-  rpc: () => Promise.resolve({ data: null, error: null }),
+const supabase = createClient(url, key, {
+  auth: {
+    persistSession: false,
+    autoRefreshToken: false,
+  },
+  global: {
+    fetch: async (url, options) => {
+      const res = await fetch(url, options);
+      if (!res.ok && res.status >= 500) {
+        console.error('[supabase] Connection error:', res.status);
+      }
+      return res;
+    },
+  },
+  db: {
+    schema: 'public',
+  },
 });
 
-export default createClient();
+export default supabase;

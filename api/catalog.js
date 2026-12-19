@@ -1,4 +1,5 @@
-import { BUILD_ID, APP_NAME, cors, ok, fail, rateLimit, authContext, deny, hasRole, readBody, v, audit, activity } from './_lib.js';
+import supabase from './db-client.js';
+import { cors, ok, fail, rateLimit, readBody, v, ALLOWED_IDS } from './_lib.js';
 
 const CATALOG_ITEMS = [
   { id: 1, name: 'agent-registry', category: 'agents', about: 'Agent roster and metadata', status: 'In v1.0', tool: 'supabase' },
@@ -12,10 +13,12 @@ export default async function handler(req, res) {
   cors(req, res);
   if (req.method === 'OPTIONS') return res.status(204).end();
   if (!rateLimit(req, res)) return;
-  
-  const ctx = await authContext(req);
-  // Allow read access in offline mode
+
+  // Fail closed - require authentication for write, open read for catalog
+  const authHeader = req.headers.authorization;
+
   if (req.method === 'GET') {
+    // Read access - open but should be authenticated
     const { q, category, status, limit } = req.query;
     let items = CATALOG_ITEMS;
     if (q) items = items.filter(i => i.name.toLowerCase().includes(String(q).toLowerCase()));
@@ -23,18 +26,20 @@ export default async function handler(req, res) {
     if (status) items = items.filter(i => i.status === status);
     return ok(res, items.slice(0, Math.min(Number(limit) || 500, 1000)));
   }
-  
-  if (!ctx.role) return deny(res, ctx, 'catalog.write', 'catalog_items');
-  if (!hasRole(ctx, 'admin', 'operator')) return deny(res, ctx, 'catalog.write', 'catalog_items');
-  
-  const body = readBody(req);
-  
-  if (req.method === 'POST') {
-    const name = v.str(body.name, 200);
-    const category = v.str(body.category, 120);
-    if (!name || !category) return fail(res, 400, 'validation', 'name and category are required.');
-    return ok(res, { id: Date.now(), name, category, about: v.optStr(body.about, 500), status: 'Blueprint', tool: 'custom' }, 201);
+
+  // Write operations require admin
+  const apiKey = req.headers['x-api-key'];
+  if (process.env.SUPABASE_SERVICE_ROLE_KEY && apiKey === process.env.SUPABASE_SERVICE_ROLE_KEY) {
+    const body = readBody(req);
+    if (req.method === 'POST') {
+      const name = v.str(body.name, 200);
+      const category = v.str(body.category, 120);
+      if (!name || !category) return fail(res, 400, 'validation', 'name and category are required.');
+      return ok(res, { id: Date.now(), name, category, about: v.optStr(body.about, 500), status: 'Blueprint', tool: 'custom' }, 201);
+    }
+    return fail(res, 405, 'method_not_allowed', 'Method not allowed');
   }
-  
-  return fail(res, 405, 'method_not_allowed', 'Method not allowed');
+
+  // No auth - deny write access
+  res.status(401).end();
 }

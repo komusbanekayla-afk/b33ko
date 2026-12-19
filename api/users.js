@@ -1,59 +1,118 @@
 import supabase from './db-client.js';
-import { cors, ok, fail, rateLimit, authContext, deny, hasRole, readBody, v, audit } from './_lib.js';
-
-const ROLES = ['admin', 'operator', 'viewer'];
+import { cors, ok, fail, rateLimit, readBody, v, ALLOWED_IDS } from './_lib.js';
+import crypto from 'crypto';
 
 export default async function handler(req, res) {
   cors(req, res);
   if (req.method === 'OPTIONS') return res.status(204).end();
   if (!rateLimit(req, res)) return;
-  const ctx = await authContext(req);
-  if (ctx.error) return deny(res, ctx, 'users.read', 'app_users');
-  try {
-    if (req.method === 'GET' && req.query.me === '1') {
-      if (!ctx.role) return ok(res, { registered: false, email: ctx.email, role: null });
-      return ok(res, { registered: true, email: ctx.email, role: ctx.role, user: ctx.userRow });
-    }
-    if (req.method === 'GET') {
-      if (!ctx.role) return deny(res, ctx, 'users.read', 'app_users');
-      if (!hasRole(ctx, 'admin')) return deny(res, ctx, 'users.read', 'app_users');
-      const { data, error } = await supabase.from('app_users').select('*').order('id');
-      if (error) throw error;
-      return ok(res, data);
-    }
-    const body = readBody(req);
-    if (req.method === 'POST' && body.action === 'register') {
-      if (ctx.role) return ok(res, { registered: true, role: ctx.role });
-      if (!ctx.authId || ctx.authId === 'api-key') return fail(res, 400, 'validation', 'JWT auth required for registration.');
-      const { data, error } = await supabase.from('app_users').insert({ auth_id: ctx.authId, email: ctx.email || 'unknown', display_name: v.str(body.display_name || (ctx.email || 'user').split('@')[0], 120) || 'user', role: 'viewer', active: true }).select().single();
-      if (error) throw error;
-      await audit(ctx.email, 'users.register', 'app_users:' + data.id, true, {});
-      return ok(res, { registered: true, role: 'viewer' }, 201);
-    }
-    if (req.method === 'PUT') {
-      if (!hasRole(ctx, 'admin')) return deny(res, ctx, 'users.update', 'app_users');
-      const id = v.int(body.id, 1, 1e9);
-      if (id === undefined) return fail(res, 400, 'validation', 'id is required.');
-      const patch = {};
-      if (body.role !== undefined) {
-        const r = v.enum(body.role, ROLES);
-        if (!r) return fail(res, 400, 'validation', 'invalid role.');
-        patch.role = r;
+
+  // Fail closed - require authentication
+  const authHeader = req.headers.authorization;
+  const apikey = req.headers['x-api-key'];
+
+  let userId = null;
+  let userEmail = null;
+  let userRole = null;
+  let userRow = null;
+
+  // Service role (admin) - server-side only
+  if (process.env.SUPABASE_SERVICE_ROLE_KEY && apikey === process.env.SUPABASE_SERVICE_ROLE_KEY) {
+    userId = 'service-role';
+    userEmail = 'service@b33ko.dev';
+    userRole = 'admin';
+  } else if (authHeader && authHeader.startsWith('Bearer ')) {
+    // JWT auth - verify with Supabase
+    const token = authHeader.slice(7);
+    try {
+      const { data: { user }, error } = await supabase.auth.getUser(token);
+      if (error || !user) {
+        return fail(res, 401, 'unauthenticated', 'Invalid or expired token');
       }
-      if (body.active !== undefined) patch.active = !!body.active;
-      if (body.display_name !== undefined) { const s = v.str(body.display_name, 120); if (!s) return fail(res, 400, 'validation', 'invalid display_name.'); patch.display_name = s; }
-      if (Object.keys(patch).length === 0) return fail(res, 400, 'validation', 'nothing to update.');
-      const cur = await supabase.from('app_users').select('*').eq('id', id).maybeSingle();
-      if (!cur.data) return fail(res, 404, 'not_found', 'User not found.');
-      if (cur.data.role === 'admin' && (patch.role !== undefined && patch.role !== 'admin' || patch.active === false)) {
-        const ac = await supabase.from('app_users').select('id', { count: 'exact', head: true }).eq('role', 'admin').eq('active', true);
-        if ((ac.count ?? 0) <= 1) return fail(res, 409, 'conflict', 'Cannot demote or disable the last active admin.');
+      userId = user.id;
+      userEmail = user.email;
+
+      // Get user role from app_users table
+      const { data: appUser, error: appError } = await supabase
+        .from('app_users')
+        .select('role')
+        .eq('auth_id', userId)
+        .single();
+
+      if (appError && appError.code !== 'PGRST116') {
+        console.error('App user lookup error:', appError);
       }
-      const { data, error } = await supabase.from('app_users').update(patch).eq('id', id).select().single();
-      if (error) throw error;
-      await audit(ctx.email, 'users.update', 'app_users:' + id, true, { fields: Object.keys(patch) });
-      return ok(res, data);
+
+      userRole = appUser?.role || 'viewer';
+      userRow = appUser;
+    } catch (e) {
+      console.error('JWT verification failed:', e);
+      return fail(res, 401, 'unauthenticated', 'Token verification failed');
     }
-    return fail(res, 405, 'method_not_allowed', 'Method not allowed');
-  } catch (err) { console.error('users error:', err); return fail(res, 500, 'users_failed', err.message); }
+  } else {
+    // No auth - deny access (fail closed)
+    res.status(401).end();
+    return;
+  }
+
+  const body = readBody(req);
+
+  // GET /me
+  if (req.method === 'GET' && req.query.me === '1') {
+    if (!userRole) {
+      res.status(401).end();
+      return;
+    }
+    return ok(res, { registered: true, email: userEmail, role: userRole, user: userRow });
+  }
+
+  // POST /users - only admin
+  if (req.method === 'POST') {
+    const action = body.action || 'create';
+    if (action === 'register') {
+      // Registration for new users - requires JWT with email
+      if (!userEmail) {
+        return fail(res, 400, 'validation', 'Email required for registration');
+      }
+      // Check if already registered
+      const { data: existing, error: existingErr } = await supabase
+        .from('app_users')
+        .select('id')
+        .eq('auth_id', userId)
+        .single();
+
+      if (existing) {
+        const role = existing.role || 'viewer';
+        return ok(res, { registered: true, role });
+      }
+
+      // Create new user
+      const displayName = v.str(body.display_name || userEmail.split('@')[0], 120) || 'user';
+      const { data, error } = await supabase
+        .from('app_users')
+        .insert({
+          auth_id: userId,
+          email: userEmail,
+          display_name: displayName,
+          role: 'viewer',
+          active: true
+        })
+        .select()
+        .single();
+
+      if (error) {
+        console.error('User creation error:', error);
+        return fail(res, 500, 'database_error', 'Failed to create user');
+      }
+
+      return ok(res, { registered: true, role: 'viewer', user: data }, 201);
+    }
+  }
+
+  // Other methods require admin
+  if (userRole !== 'admin') {
+    return fail(res, 403, 'forbidden', 'Admin access required');
+  }
+
+  return fail(res, 404, 'not_found', 'Endpoint not implemented');
 }
