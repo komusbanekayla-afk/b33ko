@@ -41,5 +41,5 @@ export default async function handler(req, res) {
   }
 
   // No auth - deny write access
-  res.status(401).end();
+  return fail(res, 401, 'unauthenticated', 'Authentication required');
 }

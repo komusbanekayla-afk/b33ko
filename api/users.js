@@ -51,8 +51,7 @@ export default async function handler(req, res) {
     }
   } else {
     // No auth - deny access (fail closed)
-    res.status(401).end();
-    return;
+    return fail(res, 401, 'unauthenticated', 'Authentication required');
   }
 
   const body = readBody(req);
@@ -60,7 +59,7 @@ export default async function handler(req, res) {
   // GET /me
   if (req.method === 'GET' && req.query.me === '1') {
     if (!userRole) {
-      res.status(401).end();
+      return fail(res, 401, 'unauthenticated', 'Authentication required');
       return;
     }
     return ok(res, { registered: true, email: userEmail, role: userRole, user: userRow });

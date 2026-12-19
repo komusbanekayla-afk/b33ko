@@ -38,7 +38,7 @@ export function fail(res, status, code, message, extra = {}) {
 }
 
 export function deny(res, ctx, action, resource) {
-  return res.status(403).json({ error: 'access_denied', message: `Access denied for ${action} on ${resource}` });
+  return res.status(401).json({ error: 'unauthenticated', message: `Authentication required for ${action} on ${resource}` });
 }
 
 export const hasRole = (ctx, ...roles) => ctx.role && roles.includes(ctx.role);

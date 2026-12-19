@@ -36,6 +36,12 @@ const createProxyClient = () => {
       if (credentialsMissing) {
         const err = new Error('Supabase credentials not configured');
         err.status = 503;
+        err.code = 'DATABASE_CONFIG_MISSING';
+        throw err;
+      }
+      if (!supabase) {
+        const err = new Error('Supabase client not initialized');
+        err.status = 503;
         throw err;
       }
       return supabase[prop];

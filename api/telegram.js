@@ -110,7 +110,7 @@ export default async function handler(req, res) {
     const expected = process.env.TELEGRAM_WEBHOOK_SECRET || '';
     if (!expected || req.query.secret !== expected) {
       await audit('telegram', 'telegram.webhook', 'telegram', false, { reason: 'bad_secret' });
-      return fail(res, 403, 'forbidden', 'Bad webhook secret.');
+      return fail(res, 401, 'unauthenticated', 'Invalid webhook secret.');
     }
     if (!process.env.TELEGRAM_BOT_TOKEN) return fail(res, 503, 'unavailable', 'Bot token not configured.');
     const body = readBody(req);
