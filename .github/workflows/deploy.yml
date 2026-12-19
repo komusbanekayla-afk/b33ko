@@ -27,6 +27,8 @@ jobs:
       run: npm ci
 
     - name: Run type check
+    - name: Run security tests
+      run: npm test
       run: npx tsc --noEmit
 
     - name: Build frontend

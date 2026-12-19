@@ -1,73 +1,75 @@
-# React + TypeScript + Vite
+# B33KO Operations Platform
 
-This template provides a minimal setup to get React working in Vite with HMR and some ESLint rules.
+B33KO: Busy as a Bee - An autonomous AI operating system.
 
-Currently, two official plugins are available:
+[![Production Status](https://img.shields.io/badge/status-LIVE-brightgreen)](https://b33ko-ops.vercel.app)
+[![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](https://opensource.org/licenses/MIT)
 
-- [@vitejs/plugin-react](https://github.com/vitejs/vite-plugin-react/blob/main/packages/plugin-react) uses [Babel](https://babeljs.io/) (or [oxc](https://oxc.rs) when used in [rolldown-vite](https://vite.dev/guide/rolldown)) for Fast Refresh
-- [@vitejs/plugin-react-swc](https://github.com/vitejs/vite-plugin-react/blob/main/packages/plugin-react-swc) uses [SWC](https://swc.rs/) for Fast Refresh
+## Links
 
-## React Compiler
+- **Production**: https://b33ko-ops.vercel.app
+- **GitHub**: https://github.com/komusbanekayla-afk/b33ko
+- **Telegram Bot**: @b33ko_bot
 
-The React Compiler is not enabled on this template because of its impact on dev & build performances. To add it, see [this documentation](https://react.dev/learn/react-compiler/installation).
+## Routes
 
-## Expanding the ESLint configuration
+| Route | Description | Auth |
+|-------|-------------|------|
+| `/` | Dashboard home | Required |
+| `/login` | Login page | Public |
+| `/agents` | Agent management | Admin/Operator |
+| `/tasks` | Task queue | Required |
+| `/catalog` | Skills catalog | Public read |
+| `/api/health` | Health check | - |
+| `/api/users` | User management | Required |
+| `/api/telegram` | Telegram webhook | Secret token |
 
-If you are developing a production application, we recommend updating the configuration to enable type-aware lint rules:
+## Environment Variables
 
-```js
-export default defineConfig([
-  globalIgnores(['dist']),
-  {
-    files: ['**/*.{ts,tsx}'],
-    extends: [
-      // Other configs...
+| Variable | Required | Description |
+|----------|----------|-------------|
+| SUPABASE_URL | Yes | Supabase project URL |
+| SUPABASE_SERVICE_ROLE_KEY | Yes | Server-side Supabase key |
+| VITE_SUPABASE_ANON_KEY | Yes | Public Supabase key |
+| TELEGRAM_BOT_TOKEN | Yes | Bot token from @BotFather |
+| TELEGRAM_ALLOWED_IDS | No | Allowed user IDs (comma-separated) |
+| TELEGRAM_WEBHOOK_SECRET | No | Webhook secret token |
 
-      // Remove tseslint.configs.recommended and replace with this
-      tseslint.configs.recommendedTypeChecked,
-      // Alternatively, use this for stricter rules
-      tseslint.configs.strictTypeChecked,
-      // Optionally, add this for stylistic rules
-      tseslint.configs.stylisticTypeChecked,
+## Development
 
-      // Other configs...
-    ],
-    languageOptions: {
-      parserOptions: {
-        project: ['./tsconfig.node.json', './tsconfig.app.json'],
-        tsconfigRootDir: import.meta.dirname,
-      },
-      // other options...
-    },
-  },
-])
+```bash
+npm install
+npm run dev
 ```
 
-You can also install [eslint-plugin-react-x](https://github.com/Rel1cx/eslint-react/tree/main/packages/plugins/eslint-plugin-react-x) and [eslint-plugin-react-dom](https://github.com/Rel1cx/eslint-react/tree/main/packages/plugins/eslint-plugin-react-dom) for React-specific lint rules:
+## Build
 
-```js
-// eslint.config.js
-import reactX from 'eslint-plugin-react-x'
-import reactDom from 'eslint-plugin-react-dom'
-
-export default defineConfig([
-  globalIgnores(['dist']),
-  {
-    files: ['**/*.{ts,tsx}'],
-    extends: [
-      // Other configs...
-      // Enable lint rules for React
-      reactX.configs['recommended-typescript'],
-      // Enable lint rules for React DOM
-      reactDom.configs.recommended,
-    ],
-    languageOptions: {
-      parserOptions: {
-        project: ['./tsconfig.node.json', './tsconfig.app.json'],
-        tsconfigRootDir: import.meta.dirname,
-      },
-      // other options...
-    },
-  },
-])
+```bash
+npm run build
 ```
+
+## Deploy
+
+```bash
+# Vercel
+npx vercel --token=$VERCEL_TOKEN --yes
+npx vercel --token=$VERCEL_TOKEN --prod --yes
+```
+
+## Testing
+
+```bash
+npm test
+```
+
+## Security
+
+- All API endpoints return 401 without authentication
+- Database returns 503 if credentials not configured
+- Telegram webhook validates X-Telegram-Bot-Api-Secret-Token
+
+## Status Labels
+
+- **OPERATIONAL**: Fully functional with real credentials
+- **MOCK**: Running without database, limited functionality
+- **BLOCKED**: Requires configuration before use

@@ -37,6 +37,25 @@ export function fail(res, status, code, message, extra = {}) {
   return res.status(status).json({ error: code, message, ...extra });
 }
 
+export function deny(res, ctx, action, resource) {
+  return res.status(403).json({ error: 'access_denied', message: `Access denied for ${action} on ${resource}` });
+}
+
+export const hasRole = (ctx, ...roles) => ctx.role && roles.includes(ctx.role);
+
+export async function authContext(req) {
+  const apiKey = req.headers['x-api-key'];
+  const authHeader = req.headers.authorization;
+
+  // Service role (admin) - server-side only
+  if (process.env.SUPABASE_SERVICE_ROLE_KEY && apiKey === process.env.SUPABASE_SERVICE_ROLE_KEY) {
+    return { ok: true, role: 'admin', email: 'service@b33ko.dev' };
+  }
+
+  // No auth - deny access (fail closed)
+  return { ok: false, role: null, error: 'Unauthorized' };
+}
+
 export function readBody(req) {
   const b = req.body;
   if (!b) return {};
@@ -44,6 +63,28 @@ export function readBody(req) {
     try { return JSON.parse(b); } catch { return {}; }
   }
   return b;
+}
+
+// Validator
+export const v = {
+  str: (val, max = 1000) => (typeof val === 'string' ? val.slice(0, max) : null),
+  optStr: (val, max = 1000) => (val != null ? v.str(val, max) : null),
+  int: (val, min = -Infinity, max = Infinity) => {
+    const n = Number(val);
+    return Number.isInteger(n) && n >= min && n <= max ? n : undefined;
+  },
+  enum: (val, allowed) => allowed.includes(val) ? val : undefined,
+  obj: (val) => (val && typeof val === 'object' && !Array.isArray(val) ? val : undefined),
+};
+
+// Audit log (console)
+export async function audit(email, action, resource, success, details = {}) {
+  if (email === 'user/b33ko') return; // Skip internal calls
+  console.log(JSON.stringify({ time: new Date().toISOString(), email, action, resource, success, details }));
+}
+
+export async function activity(email, action, details = {}) {
+  console.log(JSON.stringify({ time: new Date().toISOString(), email, action, details }));
 }
 
 // Telegram webhook secret validation
