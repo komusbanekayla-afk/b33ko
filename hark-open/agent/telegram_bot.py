@@ -1,0 +1,206 @@
+"""Telegram gateway: allow-list, inline Approve/Deny, /project threads, media, topics.
+Stdlib long-polling. Refuses to start without token + allow-list."""
+import json
+import os
+import threading
+import urllib.parse
+import urllib.request
+from .core import Agent
+
+DEEPLINKS = {
+    "godmode": "Hi! I'm b33ko, busy as a bee. Tell me a task.",
+    "github": "Send me a repo URL and what to check (audit, summarize, index).",
+    "cron": "Tell me what to check and how often, e.g. 'every hour check my inbox'.",
+    "skydive": "Send a topic or URL for a deep-dive.",
+    "files": "Tell me the file you want (doc, sheet, deck, svg) and what goes in it.",
+    "home": "Hi! What should I do?",
+}
+
+SUPPORTED_MEDIA = ("document", "photo", "voice")
+
+
+class TelegramGateway:
+    def __init__(self, token=None, allowed=None):
+        self.token = token or os.environ["TELEGRAM_BOT_TOKEN"]
+        raw = allowed if allowed is not None else os.getenv("TELEGRAM_ALLOWED_IDS", "")
+        self.allowed = {int(x) for x in str(raw).replace(" ", "").split(",") if x}
+        if not self.allowed:
+            raise SystemExit("Set TELEGRAM_ALLOWED_IDS; refusing to run an open agent bot.")
+        self.agents, self.pending, self.projects = {}, {}, {}
+        self.lock = threading.Lock()
+
+    def api(self, method, **params):
+        url = f"https://api.telegram.org/bot{self.token}/{method}"
+        data = urllib.parse.urlencode(params).encode()
+        with urllib.request.urlopen(urllib.request.Request(url, data), timeout=60) as r:
+            return json.loads(r.read())
+
+    def send(self, chat_id, text, thread_id=None, markup=None):
+        from .chunking import split_ascii, multipart_label, needs_file, ASCII_CHUNK
+        chunks = split_ascii(text, ASCII_CHUNK)
+        if needs_file(chunks):  # more than three chunks -> send as file
+            self.send_file(chat_id, ("b33ko-reply.txt", text.encode()), thread_id=thread_id,
+                           caption=f"Reply too long ({len(text)} chars); sent as file, nothing truncated.")
+            return
+        n = len(chunks)
+        for i, c in enumerate(chunks):
+            body = (multipart_label(i, n) + c) if n > 1 else c
+            kw = {"chat_id": chat_id, "text": body[:4096]}
+            if thread_id:
+                kw["message_thread_id"] = thread_id
+            if markup is not None and i == 0:
+                kw["reply_markup"] = json.dumps(markup)
+            self.api("sendMessage", **kw)
+
+    def send_file(self, chat_id, file_tuple, thread_id=None, caption=""):
+        import uuid
+        boundary = uuid.uuid4().hex
+        name, data = file_tuple
+        parts = []
+        parts.append(f"--{boundary}\r\nContent-Disposition: form-data; name=\"chat_id\"\r\n\r\n{chat_id}\r\n")
+        if caption:
+            parts.append(f"--{boundary}\r\nContent-Disposition: form-data; name=\"caption\"\r\n\r\n{caption[:1000]}\r\n")
+        if thread_id:
+            parts.append(f"--{boundary}\r\nContent-Disposition: form-data; name=\"message_thread_id\"\r\n\r\n{thread_id}\r\n")
+        head = "".join(parts).encode() + (f"--{boundary}\r\nContent-Disposition: form-data; name=\"document\"; filename=\"{name}\"\r\nContent-Type: text/plain\r\n\r\n").encode()
+        body = head + data[:5 * 1024 * 1024] + f"\r\n--{boundary}--\r\n".encode()
+        url = f"https://api.telegram.org/bot{self.token}/sendDocument"
+        req = urllib.request.Request(url, body, {"Content-Type": f"multipart/form-data; boundary={boundary}"})
+        with urllib.request.urlopen(req, timeout=60) as r:
+            return json.loads(r.read())
+
+    def _agent(self, chat_id):
+        with self.lock:
+            if chat_id not in self.agents:
+                def approve(name, args, cid=chat_id):
+                    ev = threading.Event()
+                    box = {}
+                    with self.lock:
+                        self.pending[cid] = (ev, box)
+                    self.send(cid, f"Approve {name}?\n{json.dumps(args, indent=2)[:1500]}",
+                              markup={"inline_keyboard": [
+                                  [{"text": "Approve", "callback_data": "yes"},
+                                   {"text": "Deny", "callback_data": "no"}]]})
+                    ev.wait(120)
+                    with self.lock:
+                        self.pending.pop(cid, None)
+                    return box.get("ok", False)
+
+                self.agents[chat_id] = Agent(approve=approve)
+            return self.agents[chat_id]
+
+    def _download(self, file_id, dest_name, agent):
+        info = self.api("getFile", file_id=file_id)
+        path = (info.get("result") or {}).get("file_path", "")
+        if not path or ".." in path:
+            return "ERROR: bad file path."
+        url = f"https://api.telegram.org/file/bot{self.token}/{path}"
+        dest = agent.ctx.confine(dest_name)
+        with urllib.request.urlopen(url, timeout=60) as r:
+            data = r.read(10 * 1024 * 1024 + 1)
+        if len(data) > 10 * 1024 * 1024:
+            return "ERROR: file over 10 MB; rejected."
+        dest.write_bytes(data)
+        return f"Saved to workspace: {dest.name} ({len(data)} bytes)."
+
+    def handle_callback(self, query):
+        chat_id = query["message"]["chat"]["id"]
+        data = query.get("data", "")
+        with self.lock:
+            pend = self.pending.get(chat_id)
+        if pend and data in ("yes", "no"):
+            ev, box = pend
+            box["ok"] = data == "yes"
+            ev.set()
+            self.api("answerCallbackQuery", callback_query_id=query["id"],
+                     text="Approved." if data == "yes" else "Denied.")
+            return True
+        return False
+
+    def handle_message(self, msg):
+        chat_id = msg["chat"]["id"]
+        sender = msg.get("from", {}).get("id")
+        if chat_id not in self.allowed and sender not in self.allowed:
+            return
+        thread_id = msg.get("message_thread_id")  # forum topics
+        text = (msg.get("text") or "").strip()
+        agent = self._agent(chat_id)
+        if text.startswith("/project"):
+            name = text.partition(" ")[2].strip() or "default"
+            proj = agent.memory.project_get_or_create(name)
+            with self.lock:
+                self.projects[chat_id] = proj["name"]
+            hist = agent.memory.project_messages(proj["name"], 5)
+            self.send(chat_id, f"Project '{proj['name']}' ready. {len(hist)} recent messages restored.",
+                      thread_id=thread_id)
+            return
+        if not text:
+            for kind in SUPPORTED_MEDIA:
+                if kind in msg:
+                    if kind == "photo":
+                        fid = msg["photo"][-1]["file_id"]
+                        ext = "jpg"
+                    else:
+                        fid = msg[kind]["file_id"]
+                        ext = {"document": "bin", "voice": "ogg"}[kind]
+                    note = self._download(fid, f"tg-{msg['message_id']}.{ext}", agent)
+                    if kind == "voice":
+                        extra = (" Voice note stored. Transcription needs Whisper, which is absent: "
+                                 "UNSUPPORTED here, file kept in workspace.")
+                    elif kind == "photo":
+                        extra = (" Photo stored. Vision/OCR is absent: UNSUPPORTED here, "
+                                 "file kept in workspace.")
+                    else:
+                        extra = (" Document stored. Text extraction is attempted on read; "
+                                 "OCR for scans is absent: UNSUPPORTED.")
+                    self.send(chat_id, note + extra, thread_id=thread_id)
+                    return
+            self.send(chat_id, "Unsupported message type. I handle text, documents, photos, voice.",
+                      thread_id=thread_id)
+            return
+        if text.startswith("/start"):
+            payload = text.partition(" ")[2].strip() or "godmode"
+            self.send(chat_id, DEEPLINKS.get(payload, DEEPLINKS["godmode"]), thread_id=thread_id)
+            return
+        if text.startswith("/help"):
+            self.send(chat_id, ("Commands: /project <name>, /help, /status, /updates, /yes, /no.\n"
+                                 "Deep links: godmode, github, cron, skydive, files, home.\n"
+                                 "Approvals arrive as inline Approve/Deny (120 s, timeout = deny)."),
+                      thread_id=thread_id)
+            return
+        if text.startswith("/status"):
+            from .jobs import JobStore
+            jobs = JobStore(agent.memory).pending()
+            facts = len(agent.memory.all_facts(1000))
+            self.send(chat_id, f"b33ko online. facts={facts} open_jobs={len(jobs)}",
+                      thread_id=thread_id)
+            return
+        if text.startswith("/updates"):
+            log = agent.memory.approvals_log(5)
+            lines = [f"- {r['tool']}: {r['decision']}" for r in log] or ["(no recent approval activity)"]
+            self.send(chat_id, "Recent approvals:\n" + "\n".join(lines), thread_id=thread_id)
+            return
+        proj = None
+        with self.lock:
+            proj = self.projects.get(chat_id)
+        if proj:
+            agent.memory.project_add_message(proj, "user", text)
+        reply = agent.run(text)
+        if proj:
+            agent.memory.project_add_message(proj, "assistant", reply)
+        self.send(chat_id, reply, thread_id=thread_id)
+
+    def run_forever(self):
+        offset = 0
+        print("Telegram gateway polling (allow-listed).")
+        while True:
+            updates = self.api("getUpdates", offset=offset, timeout=50).get("result", [])
+            for u in updates:
+                offset = u["update_id"] + 1
+                try:
+                    if "callback_query" in u:
+                        self.handle_callback(u["callback_query"])
+                    elif "message" in u:
+                        self.handle_message(u["message"])
+                except Exception as e:
+                    print(f"update error: {type(e).__name__}: {e}")

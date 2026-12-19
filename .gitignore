@@ -1,0 +1,54 @@
+# Logs
+logs
+*.log
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+pnpm-debug.log*
+lerna-debug.log*
+
+node_modules
+dist
+dist-ssr
+*.local
+
+# Environment files (DO NOT commit real credentials)
+.env
+.env.local
+.env.*.local
+!.env.example
+
+# Editor directories and files
+.vscode/*
+!.vscode/extensions.json
+.idea
+.DS_Store
+*.suo
+*.ntvs*
+*.njsproj
+*.sln
+*.sw?
+.vite-source-tags.js
+
+# Credentials and secrets
+*-key.json
+credential*
+*.pem
+*.pub
+*.key
+
+# Runtime
+tmp
+temp
+cache
+*.tmp
+
+# Build artifacts
+*.cache
+.vite/
+.next/
+.out/
+
+# OS files
+Thumbs.db
+.vercel

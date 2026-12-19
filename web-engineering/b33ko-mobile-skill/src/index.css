@@ -1,0 +1,7 @@
+---
+# CSS for b33ko - PostCSS and Tailwind Entry
+---
+
+@tailwind base;
+@tailwind components;
+@tailwind utilities;

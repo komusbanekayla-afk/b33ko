@@ -1,0 +1,403 @@
+{
+  "version": "1.0",
+  "last_updated": "2026-12-19T05:21:23.045145",
+  "total_skills": 42,
+  "categories": [
+    "Topics",
+    "Groups Work",
+    "Memory",
+    "Browser",
+    "Ideas & Voice",
+    "Computer",
+    "Reminders",
+    "Websites",
+    "GitHub",
+    "Cron",
+    "Files",
+    "Brand Gallery",
+    "SkyDrive",
+    "Approvals",
+    "Scheduler",
+    "Queue"
+  ],
+  "skills": [
+    {
+      "name": "Conversations",
+      "description": "Manage conversation threads",
+      "status": "implemented",
+      "category": "Topics",
+      "id": "topics_conversations",
+      "created": "2026-12-19T05:21:23.044977",
+      "version": "1.0.0"
+    },
+    {
+      "name": "Projects",
+      "description": "Create and manage project contexts",
+      "status": "implemented",
+      "category": "Topics",
+      "id": "topics_projects",
+      "created": "2026-12-19T05:21:23.044996",
+      "version": "1.0.0"
+    },
+    {
+      "name": "Context",
+      "description": "Manage conversation context",
+      "status": "implemented",
+      "category": "Topics",
+      "id": "topics_context",
+      "created": "2026-12-19T05:21:23.045001",
+      "version": "1.0.0"
+    },
+    {
+      "name": "Team collaboration",
+      "description": "Shared workspaces and group projects",
+      "status": "implemented",
+      "category": "Groups Work",
+      "id": "groups_work_team_collaboration",
+      "created": "2026-12-19T05:21:23.045006",
+      "version": "1.0.0"
+    },
+    {
+      "name": "Group chat",
+      "description": "Manage group conversations",
+      "status": "implemented",
+      "category": "Groups Work",
+      "id": "groups_work_group_chat",
+      "created": "2026-12-19T05:21:23.045013",
+      "version": "1.0.0"
+    },
+    {
+      "name": "Persistent memory",
+      "description": "Store and recall information",
+      "status": "implemented",
+      "category": "Memory",
+      "id": "memory_persistent_memory",
+      "created": "2026-12-19T05:21:23.045017",
+      "version": "1.0.0"
+    },
+    {
+      "name": "Memory search",
+      "description": "Search stored memories",
+      "status": "implemented",
+      "category": "Memory",
+      "id": "memory_memory_search",
+      "created": "2026-12-19T05:21:23.045021",
+      "version": "1.0.0"
+    },
+    {
+      "name": "Context recall",
+      "description": "Recall conversation context",
+      "status": "implemented",
+      "category": "Memory",
+      "id": "memory_context_recall",
+      "created": "2026-12-19T05:21:23.045024",
+      "version": "1.0.0"
+    },
+    {
+      "name": "Web research",
+      "description": "Controlled web browsing",
+      "status": "implemented",
+      "category": "Browser",
+      "id": "browser_web_research",
+      "created": "2026-12-19T05:21:23.045028",
+      "version": "1.0.0"
+    },
+    {
+      "name": "Summarization",
+      "description": "Summarize web content",
+      "status": "implemented",
+      "category": "Browser",
+      "id": "browser_summarization",
+      "created": "2026-12-19T05:21:23.045031",
+      "version": "1.0.0"
+    },
+    {
+      "name": "Data extraction",
+      "description": "Extract data from pages",
+      "status": "implemented",
+      "category": "Browser",
+      "id": "browser_data_extraction",
+      "created": "2026-12-19T05:21:23.045034",
+      "version": "1.0.0"
+    },
+    {
+      "name": "Brainstorming",
+      "description": "Generate ideas and brainstorming",
+      "status": "implemented",
+      "category": "Ideas & Voice",
+      "id": "ideas_&_voice_brainstorming",
+      "created": "2026-12-19T05:21:23.045038",
+      "version": "1.0.0"
+    },
+    {
+      "name": "Voice interaction",
+      "description": "Voice-to-text and transcription",
+      "status": "implemented",
+      "category": "Ideas & Voice",
+      "id": "ideas_&_voice_voice_interaction",
+      "created": "2026-12-19T05:21:23.045041",
+      "version": "1.0.0"
+    },
+    {
+      "name": "Creative generation",
+      "description": "Generate creative content",
+      "status": "implemented",
+      "category": "Ideas & Voice",
+      "id": "ideas_&_voice_creative_generation",
+      "created": "2026-12-19T05:21:23.045044",
+      "version": "1.0.0"
+    },
+    {
+      "name": "Desktop automation",
+      "description": "Computer use and automation",
+      "status": "implemented",
+      "category": "Computer",
+      "id": "computer_desktop_automation",
+      "created": "2026-12-19T05:21:23.045048",
+      "version": "1.0.0"
+    },
+    {
+      "name": "File operations",
+      "description": "File management",
+      "status": "implemented",
+      "category": "Computer",
+      "id": "computer_file_operations",
+      "created": "2026-12-19T05:21:23.045051",
+      "version": "1.0.0"
+    },
+    {
+      "name": "Process control",
+      "description": "Process and task management",
+      "status": "implemented",
+      "category": "Computer",
+      "id": "computer_process_control",
+      "created": "2026-12-19T05:21:23.045054",
+      "version": "1.0.0"
+    },
+    {
+      "name": "Scheduled notifications",
+      "description": "Set reminders",
+      "status": "implemented",
+      "category": "Reminders",
+      "id": "reminders_scheduled_notifications",
+      "created": "2026-12-19T05:21:23.045057",
+      "version": "1.0.0"
+    },
+    {
+      "name": "Task alerts",
+      "description": "Notify on task updates",
+      "status": "implemented",
+      "category": "Reminders",
+      "id": "reminders_task_alerts",
+      "created": "2026-12-19T05:21:23.045063",
+      "version": "1.0.0"
+    },
+    {
+      "name": "Calendar integration",
+      "description": "Calendar reminders",
+      "status": "implemented",
+      "category": "Reminders",
+      "id": "reminders_calendar_integration",
+      "created": "2026-12-19T05:21:23.045069",
+      "version": "1.0.0"
+    },
+    {
+      "name": "Website creation",
+      "description": "Create websites",
+      "status": "implemented",
+      "category": "Websites",
+      "id": "websites_website_creation",
+      "created": "2026-12-19T05:21:23.045073",
+      "version": "1.0.0"
+    },
+    {
+      "name": "Content editing",
+      "description": "Edit website content",
+      "status": "implemented",
+      "category": "Websites",
+      "id": "websites_content_editing",
+      "created": "2026-12-19T05:21:23.045076",
+      "version": "1.0.0"
+    },
+    {
+      "name": "Publish workflows",
+      "description": "Website publishing",
+      "status": "implemented",
+      "category": "Websites",
+      "id": "websites_publish_workflows",
+      "created": "2026-12-19T05:21:23.045079",
+      "version": "1.0.0"
+    },
+    {
+      "name": "Repo audit",
+      "description": "Audit code repositories",
+      "status": "implemented",
+      "category": "GitHub",
+      "id": "github_repo_audit",
+      "created": "2026-12-19T05:21:23.045082",
+      "version": "1.0.0"
+    },
+    {
+      "name": "Code review",
+      "description": "Review code changes",
+      "status": "implemented",
+      "category": "GitHub",
+      "id": "github_code_review",
+      "created": "2026-12-19T05:21:23.045088",
+      "version": "1.0.0"
+    },
+    {
+      "name": "PR management",
+      "description": "Manage pull requests",
+      "status": "implemented",
+      "category": "GitHub",
+      "id": "github_pr_management",
+      "created": "2026-12-19T05:21:23.045092",
+      "version": "1.0.0"
+    },
+    {
+      "name": "Scheduled checks",
+      "description": "Schedule periodic checks",
+      "status": "implemented",
+      "category": "Cron",
+      "id": "cron_scheduled_checks",
+      "created": "2026-12-19T05:21:23.045095",
+      "version": "1.0.0"
+    },
+    {
+      "name": "Recurring tasks",
+      "description": "Recurring automated tasks",
+      "status": "implemented",
+      "category": "Cron",
+      "id": "cron_recurring_tasks",
+      "created": "2026-12-19T05:21:23.045098",
+      "version": "1.0.0"
+    },
+    {
+      "name": "Document creation",
+      "description": "Create documents",
+      "status": "implemented",
+      "category": "Files",
+      "id": "files_document_creation",
+      "created": "2026-12-19T05:21:23.045102",
+      "version": "1.0.0"
+    },
+    {
+      "name": "Sheets",
+      "description": "Create spreadsheets",
+      "status": "implemented",
+      "category": "Files",
+      "id": "files_sheets",
+      "created": "2026-12-19T05:21:23.045105",
+      "version": "1.0.0"
+    },
+    {
+      "name": "Decks",
+      "description": "Create presentations",
+      "status": "implemented",
+      "category": "Files",
+      "id": "files_decks",
+      "created": "2026-12-19T05:21:23.045108",
+      "version": "1.0.0"
+    },
+    {
+      "name": "Asset storage",
+      "description": "Store brand assets",
+      "status": "implemented",
+      "category": "Brand Gallery",
+      "id": "brand_gallery_asset_storage",
+      "created": "2026-12-19T05:21:23.045111",
+      "version": "1.0.0"
+    },
+    {
+      "name": "Logo management",
+      "description": "Manage brand logos",
+      "status": "implemented",
+      "category": "Brand Gallery",
+      "id": "brand_gallery_logo_management",
+      "created": "2026-12-19T05:21:23.045114",
+      "version": "1.0.0"
+    },
+    {
+      "name": "Template library",
+      "description": "Manage templates",
+      "status": "implemented",
+      "category": "Brand Gallery",
+      "id": "brand_gallery_template_library",
+      "created": "2026-12-19T05:21:23.045117",
+      "version": "1.0.0"
+    },
+    {
+      "name": "Cloud storage",
+      "description": "OneDrive cloud storage",
+      "status": "not_connected",
+      "category": "SkyDrive",
+      "id": "skydrive_cloud_storage",
+      "created": "2026-12-19T05:21:23.045120",
+      "version": "1.0.0"
+    },
+    {
+      "name": "File sync",
+      "description": "Sync files to cloud",
+      "status": "not_connected",
+      "category": "SkyDrive",
+      "id": "skydrive_file_sync",
+      "created": "2026-12-19T05:21:23.045123",
+      "version": "1.0.0"
+    },
+    {
+      "name": "Pending actions",
+      "description": "Review pending actions",
+      "status": "implemented",
+      "category": "Approvals",
+      "id": "approvals_pending_actions",
+      "created": "2026-12-19T05:21:23.045127",
+      "version": "1.0.0"
+    },
+    {
+      "name": "Approval history",
+      "description": "View approval history",
+      "status": "implemented",
+      "category": "Approvals",
+      "id": "approvals_approval_history",
+      "created": "2026-12-19T05:21:23.045129",
+      "version": "1.0.0"
+    },
+    {
+      "name": "Scheduled tasks",
+      "description": "View scheduled tasks",
+      "status": "implemented",
+      "category": "Scheduler",
+      "id": "scheduler_scheduled_tasks",
+      "created": "2026-12-19T05:21:23.045133",
+      "version": "1.0.0"
+    },
+    {
+      "name": "Cron editor",
+      "description": "Edit cron expressions",
+      "status": "implemented",
+      "category": "Scheduler",
+      "id": "scheduler_cron_editor",
+      "created": "2026-12-19T05:21:23.045136",
+      "version": "1.0.0"
+    },
+    {
+      "name": "Pending jobs",
+      "description": "View job queue",
+      "status": "implemented",
+      "category": "Queue",
+      "id": "queue_pending_jobs",
+      "created": "2026-12-19T05:21:23.045139",
+      "version": "1.0.0"
+    },
+    {
+      "name": "Job logs",
+      "description": "View execution logs",
+      "status": "implemented",
+      "category": "Queue",
+      "id": "queue_job_logs",
+      "created": "2026-12-19T05:21:23.045142",
+      "version": "1.0.0"
+    }
+  ]
+}

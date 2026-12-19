@@ -1,0 +1,27 @@
+
+/* B33KO Official Theme Colors */
+:root {
+  --b33ko-black: #050505;
+  --b33ko-ink: #111111;
+  --b33ko-honey: #ffca05;
+  --b33ko-honey-deep: #f2a900;
+  --b33ko-honey-soft: #fff0a6;
+  --b33ko-white: #fffefa;
+  --b33ko-cream: #fffaf0;
+  --b33ko-muted: #6d6a62;
+  --b33ko-border: #eee6d5;
+  
+  /* Pastel tool colors */
+  --b33ko-mint: #baf2d2;
+  --b33ko-blue: #b9dcf7;
+  --b33ko-lilac: #e4c9f7;
+  --b33ko-green: #bdebd1;
+  --b33ko-purple: #d8b6f2;
+  --b33ko-yellow: #ffe36a;
+}
+
+body {
+  background: linear-gradient(135deg, var(--b33ko-cream) 0%, var(--b33ko-white) 100%);
+  color: var(--b33ko-ink);
+  font-family: system-ui, -apple-system, sans-serif;
+}

@@ -1,0 +1,34 @@
+{
+  "version": 2,
+  "framework": "vite",
+  "installCommand": "npm install",
+  "buildCommand": "npm run build",
+  "outputDirectory": "dist",
+  "routes": [
+    {
+      "src": "/^/api/(.*)$",
+      "dest": "/api/$1.js"
+    },
+    {
+      "src": "/^/docs/(.*)$",
+      "dest": "/docs/$1.html"
+    },
+    {
+      "handle": "filesystem"
+    },
+    {
+      "src": "/(.*)",
+      "dest": "/index.html"
+    }
+  ],
+  "env": {
+    "VITE_SUPABASE_URL": "https://libcdnexywveanxdwfym.supabase.co",
+    "VITE_SUPABASE_ANON_KEY": "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImxiY2RueWV4d3d2ZWFueGR3ZnltIiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTc2NzUxMTAsImV4cCI6MjExMzI1MTExMH0._HH9XFvf8tSF4ZLbtj6gwWY6OSBR2YZT5OV_trXJniw",
+    "SUPABASE_URL": "https://libcdnexywveanxdwfym.supabase.co",
+    "SUPABASE_SERVICE_ROLE_KEY": "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImxiY2RueWV4d3d2ZWFueGR3ZnltIiwicm9sZSI6InNlcnZpY2Vfcm9sZSIsImlhdCI6MTc5NzY3NTExMCwiZXhwIjoyMTEzMjUxMTEwfQ._HH9XFvf8tSF4ZLbtj6gwWY6OSBR2YZT5OV_trXJniw",
+    "TELEGRAM_BOT_TOKEN": "9104661118:AAHE2l74oE-wRcC9kyCqwdNfer_qM-9vVXE",
+    "TELEGRAM_ALLOWED_IDS": "6149515803",
+    "APP_API_KEY": "b33ko-ops-dev-key-2026",
+    "TELEGRAM_WEBHOOK_SECRET": "9f86d081884c7d659a2feaa0c55ad015a3bf4f1b"
+  }
+}

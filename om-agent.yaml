@@ -1,0 +1,227 @@
+# OM Full Autonomous Agent Configuration
+# Complete human-like AI agent that works while you sleep
+
+name: "OM Agent"
+description: "Full autonomous agent with computer access, multiple agents, and skills"
+brand:
+  name: "OM"
+  tagline: "Your autonomous digital teammate"
+  model: "om-agent-omni-1"
+
+# Core Capabilities
+abilities:
+  computer_access:
+    enabled: true
+    tools:
+      - desktop_control
+      - file_operations
+      - process_management
+      - screenshot_capture
+      - automation_scripting
+  
+  multi_agent_system:
+    enabled: true
+    agents:
+      - code_smith: "Write and debug code"
+      - research_scout: "Research and analysis"
+      - design_bee: "UI/UX and design work"
+      - content_writer: "Copywriting and content"
+      - scheduler: "Task scheduling and time management"
+      - security_guard: "Monitor and protect systems"
+  
+  skills_catalog: 103 skills
+  skill_categories:
+    - development: "Write code, fix bugs"
+    - research: "Analyze data, find information"
+    - design: "Create UI mockups, graphics"
+    - marketing: "Generate campaigns, copy"
+    - operations: "Automate workflows, schedule tasks"
+    - communication: "Write emails, messages"
+    - analysis: "Data analysis, insights"
+    - automation: "Computer automation, scripts"
+
+# Computer Access Configuration
+computer_access:
+  driver: "cua-driver"  # Chrome UI Automation
+  environment: "linux"
+  confinement: "workspace"  # Safe confinement
+  timeout: "300s"  # 5 minute max per task
+  approval_required: false  # Work while you sleep
+  
+  allowed_actions:
+    - file_read
+    - file_write
+    - screenshot
+    - browser_navigate
+    - javascript_execute
+    - shell_execute
+    - click
+    - type_text
+    - take_screenshot
+
+# Agent Behaviors
+behaviors:
+  autonomous_operation:
+    sleep_mode: true
+    work_hours: "00:00-23:59"  # Work anytime
+    notification_threshold: "medium"  # Notify on issues
+    self_care:
+      memory_cleanup: "7d"
+      log_rotation: "24h"
+      
+  human_simulation:
+    typing_speed: "varies"  # Human-like typing
+    thought_pause: "random"  # Think between actions
+    error_handling: "human"  # Ask when stuck
+    initiative: "high"  # Proactive suggestions
+
+# Telegram Integration
+telegram_bot:
+  bot_username: "@om_agent_bot"
+  deep_linking:
+    start_modes:
+      - work: "Start working on tasks"
+      - schedule: "Schedule something"
+      - remember: "Remember this fact"
+      - help: "Get help"
+      - status: "Check agent status"
+  
+  commands:
+    /start: "Welcome message with options"
+    /status: "Current status and health"
+    /tasks: "List current tasks"
+    /task <description>: "Add new task"
+    /schedule <when> <what>: "Schedule something"
+    /remember <fact>: "Remember important info"
+    /agents: "Show agent status"
+    /think: "Get a deep analysis"
+    /create <type> <spec>: "Create files, documents, code"
+    /automate <task>: "Automate a workflow"
+    /research <topic>: "Research something"
+    /design <spec>: "Design something"
+    /approve: "Approve pending request"
+    /deny: "Deny pending request"
+  
+  features:
+    - inline_approvals: true
+    - media_handling: true  # Photos, documents, voice
+    - group_support: true
+    - threads_support: true
+
+# Memory System
+memory:
+  type: "persistent_kv_store"
+  retention_policy: "30d"
+  facts_limit: 10000
+  embeddings: true
+  
+  memory_types:
+    - facts: "Key information"
+    - projects: "Projects and contexts"
+    - tasks: "To-do items"
+    - relationships: "Connections between concepts"
+    - patterns: "Behavioral patterns"
+
+# Skill Integration Framework
+skills:
+  system:
+    - builtin: "Core tools (file, shell, web)"
+    - plugins: "External tool integrations"
+    - mcp: "Model Context Protocol"
+    
+  load_on_demand: true
+  sandboxing:
+    default_deny: true
+    approval_required: false  # For autonomous operation
+    
+  skill_loading:
+    pattern: "catalog-based"
+    cache: "local"
+    validation: "strict"
+
+# Safety & Security
+safety:
+  default_deny: true
+  allow_list:
+    - user: "You"
+    - trusted_apps: "Pre-approved applications"
+  
+  confinement:
+    workspace_only: true
+    network_access: "restricted"
+    file_access:
+      allowed_dirs: ["workspace", "documents"]
+      blocked_patterns: ["*.key", "*.pem", "*.env"]
+  
+  audit_logging: true
+  rate_limits:
+    api_calls: 1000
+    per_minute: 30
+    burst: 10
+
+# Task Management
+task_system:
+  types:
+    - note: "Informational tasks"
+    - work: "CPU-bound tasks"
+    - web: "Web browsing tasks"
+    - file: "File operations"
+    - code: "Code execution"
+  
+  priority_levels: 10
+  max_concurrent: 5
+  retry_policy:
+    max_attempts: 3
+    backoff: "exponential"
+  
+  scheduling:
+    cron_support: true
+    intervals: true
+    deadlines: true
+
+# Provider Configuration
+providers:
+  local:
+    - ollama:
+        url: "http://localhost:11434"
+        model: "om-local"
+        
+  cloud:
+    - openrouter: "OpenRouter API"
+    - groq: "Groq API"
+    - google: "Google AI"
+    - anthropic: "Claude API"
+  
+  fallback_chain:
+    - local
+    - openrouter
+    - groq
+    - google
+
+# Communication Channels
+channels:
+  telegram:
+    enabled: true
+    webhook_mode: true
+    allow_list: true
+    
+  email:
+    enabled: false
+    smtp_required: true
+    
+  webhook:
+    enabled: true
+    incoming_only: true
+
+# Appearance
+ui:
+  brand_colors:
+    primary: "#4A90E2"
+    secondary: "#FFC800"
+    accent: "#141414"
+    surface: "#F5F7FA"
+  
+  tone:
+    personality: "helpful, knowledgeable, patient"
+    formality: "casual-professional"
+    emoji: "balanced"

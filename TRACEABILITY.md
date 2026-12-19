@@ -1,0 +1,44 @@
+# B33KO x Hark Open - TRACEABILITY (requirement -> file -> test -> evidence)
+
+Format: REQ | IMPLEMENTATION | TEST | EVIDENCE (build-evidence/*.log)
+
+- G1 memory | hark-open/agent/memory.py, core.py | tests/test_agent.py::MemoryTest | unit.log
+- G2 projects | memory.py (projects/messages), main.py /project, telegram_bot.py /project, web.py /api/projects | tests/test_extensions_p1_p3.py::ProjectsTest | unit.log
+- G3 scheduler | scheduler.py, job_runner.py, tools/ext_tools.py cron_add | test_scheduler.py, test_extensions_p1_p3.py::JobsTest | unit.log
+- G4 approvals UI | b33ko-site/app.html cards, telegram_bot.py inline buttons, web.py /api/approvals | test_web.py::ApprovalsTest, test_extensions_p1_p3.py | unit.log + ui.log
+- G5 comms | tools/comms.py | test_agent.py::CommsTest (mock SMTP/IMAP) | unit.log
+- G6/G7 payments | tools/commerce.py (HARK_ENABLE_PAYMENTS) | test_extensions_p1_p3.py::PaymentsTest | unit.log
+- G8 channels | channels_p3.py (HARK_ENABLE_CHANNELS) | test_extensions_p1_p3.py::ChannelsTest | unit.log
+- G9 google oauth | google_oauth.py (HARK_ENABLE_GOOGLE_OAUTH, mock transport) | test_extensions_p1_p3.py::GoogleTest | unit.log
+- G10 image gen | tools/design.py generate_image_asset (HARK_ENABLE_IMAGE_GEN) | test_extensions_p1_p3.py::ImageTest | unit.log
+- G11 vector mem | vector_memory.py | test_extensions_p1_p3.py::VectorTest | unit.log
+- G12 24 tools | tools/* + builtin.py, subagents.py, arena.py, specialties.py | test_agent.py | unit.log
+- G13 urlreader | urlreader.py, tools/netsafe.py | test_web.py::NetsafeTest | unit.log + security.log
+- G14 ext tools | tools/ext_tools.py github_read/cron_add/queue_add/skydive_inspect | test_extensions_p1_p3.py::ExtToolsTest | unit.log
+- G15 chunking | long_input.py | test_extensions_p1_p3.py::LongInputTest | unit.log
+- G16 queue ack | job_runner.py, queue_add | test_extensions_p1_p3.py::JobsTest | unit.log
+- G17 ascii | urlreader.to_ascii, core.py flag, app.html toggle, web.py /api/settings | test_extensions_p1_p3.py::AsciiTest, ui.log | unit.log
+- G18 fallback | llm_chain.py FallbackLLM | test_extensions_p1_p3.py::FallbackTest | unit.log
+- G19 worker | cloudflare-worker-gateway/src/worker.ts (flag-gated scaffold) | syntax check (node --check) | build.log
+- G20 plugins | plugins.py, plugins/examples.json | test_plugins.py | unit.log
+- G21 MCP proto | plugins.py McpSessionClient | test_plugins.py::McpSessionTest (rejects uninitialized) | unit.log
+- G22 docker | Dockerfile, docker-compose.yml (127.0.0.1) | file/syntax verification | build.log
+- G23 prompts | prompts.py, core.py injection | test_agent.py::PromptTest | unit.log
+- G24 landing | b33ko-site/index.html | ui.log (phone-width check) | ui.log
+- G25 botfather | telegram_bot.py deeplinks, README BotFather section | test_telegram.py::DeeplinkTest | unit.log
+- G26 catalog | catalog/catalog.json (103) | test_catalog.py (counts+labels) | unit.log
+- G27 bento | app.html bento w/ Sample | ui.log | ui.log
+- G28 sheet | app.html skill modal + sendData | ui.log (DOM check) | ui.log
+- G29 panels | app.html status/queue panels, web.py /api/status | test_web.py::StatusTest, ui.log | unit.log
+- G30 toggle | app.html + /api/settings | test_web.py::SettingsTest, ui.log | unit.log
+- G31 deep-launch | app.html + index.html | ui.log | ui.log
+- G32 media | telegram_bot.py media handlers | test_telegram.py::MediaTest | unit.log
+- G33 topics | telegram_bot.py thread/topic logic | test_telegram.py::TopicsTest | unit.log
+- G34 publish | tools/design.py build/publish (publish flag-gated) | test_agent.py::PublishTest | unit.log
+- G35 object store | objectstore.py (flag-gated, local driver) | test_extensions_p1_p3.py::ObjectStoreTest | unit.log
+- G36 signin | web.py /api/auth/google (flag-gated, server-verified) | test_web.py::GoogleSigninTest | unit.log + security.log
+- G37 manifests | plugins.py local/http/mcp loaders | test_plugins.py::ManifestTest | unit.log
+- Safety | sandbox.py, netsafe.py, core.py approval gate, web.py token auth, allow-lists | test_security.py | security.log
+- Registry | builtin.py, catalog load, plugin load | test_registry.py | unit.log
+- Migration | memory.py schema migrate() | test_migration.py | unit.log
+- Auth | web.py token check, CORS origin gate | test_web.py::AuthTest | security.log

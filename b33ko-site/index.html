@@ -1,0 +1,51 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="theme-color" content="#FAF6F0">
+<title>b33ko | Busy as a Bee</title>
+<style>
+:root{--cream:#faf6f0;--ink:#141414;--gold:#ffc800;--muted:#77716a;--line:#eae2d6}
+*{box-sizing:border-box}body{margin:0;background:var(--cream);color:var(--ink);font:16px system-ui,sans-serif}
+main{max-width:640px;margin:auto;padding:40px 18px 60px;text-align:center}
+.badge{display:inline-block;background:var(--ink);color:var(--gold);border-radius:30px;padding:6px 14px;font-size:12px;font-weight:800}
+h1{font-size:clamp(34px,8vw,56px);margin:14px 0 6px}
+p.sub{color:var(--muted);max-width:440px;margin:0 auto}
+.btns{display:flex;flex-direction:column;gap:10px;margin:26px auto;max-width:340px}
+a.btn{background:var(--ink);color:var(--gold);border-radius:30px;padding:15px;font-weight:800;text-decoration:none}
+a.btn.ghost{background:#fff;color:var(--ink);border:1px solid var(--line)}
+.qr{margin:22px auto;max-width:220px;background:#fff;border:1px solid var(--line);border-radius:20px;padding:14px}
+.qr img{width:100%;height:auto;display:block}
+small.note{display:block;color:var(--muted);margin-top:8px}
+ul.links{list-style:none;padding:0;margin-top:26px;display:flex;flex-wrap:wrap;gap:8px;justify-content:center}
+ul.links a{font-size:13px;color:var(--ink)}
+</style>
+</head>
+<body>
+<main>
+<span class="badge">b33ko x Hark Open</span>
+<h1>Busy as a bee.</h1>
+<p class="sub">Your self-hosted AI operator. Chat, delegate, schedule and approve - from Telegram or this dashboard.</p>
+<div class="btns">
+<a class="btn" href="https://t.me/b33ko_bot?start=godmode">Open @b33ko_bot</a>
+<a class="btn" href="tg://resolve?domain=b33ko_bot&amp;start=godmode">Open in Telegram app</a>
+<a class="btn ghost" href="app.html">Open dashboard</a>
+</div>
+<div class="qr">
+<img src="https://api.qrserver.com/v1/create-qr-code/?size=200x200&amp;data=https://t.me/b33ko_bot?start=godmode" alt="QR code linking to the b33ko Telegram bot">
+<small class="note">Scan to start @b33ko_bot</small>
+</div>
+<ul class="links">
+<li><a href="https://t.me/b33ko_bot?start=github">Audit a repo</a></li>
+<li><a href="https://t.me/b33ko_bot?start=cron">Schedule checks</a></li>
+<li><a href="https://t.me/b33ko_bot?start=skydive">Deep-dives</a></li>
+<li><a href="https://t.me/b33ko_bot?start=files">Make files</a></li>
+</ul>
+<p><small class="note">Bot: @b33ko_bot. Dashboard data is live only when the backend is connected; otherwise cards say Sample.</small></p>
+</main>
+<script>
+// BOT_USERNAME: b33ko_bot (deep links above use it)
+</script>
+</body>
+</html>

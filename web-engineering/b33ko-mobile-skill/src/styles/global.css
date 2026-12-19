@@ -1,0 +1,35 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+/* CSS Variables for b33ko Design System */
+:root {
+  --font-sans: 'Inter', 'SF Pro Text', system-ui, sans-serif;
+  
+  /* Brand colors */
+  --color-cream: #FAF6F0;     /* App background */
+  --color-ink: #141414;       /* Primary text */
+  --color-muted: #5C564E;     /* Secondary text */
+  --color-primary: #1B365D;   /* Primary brand */
+  --color-accent: #C26D1F;    /* Accent/gold */
+  --color-bee-gold: #FFC800;  /* Bee primary stripe */
+  --color-bee-amber: #FF9F00; /* Bee amber stripe */
+  
+  /* Pastel card colors */
+  --card-sage: #CDD9CE;
+  --card-periwinkle: #9CA8FF;
+  --card-honey: #F9D86A;
+  --card-coral: #F28F78;
+  --card-cyan: #BDE3EE;
+  --card-peach: #E7BE98;
+  --card-soft: #F5E8D6;
+}
+
+body {
+  background: var(--color-cream);
+  color: var(--color-ink);
+  margin: 0;
+  font-family: var(--font-sans);
+  font-size: 16px;
+  line-height: 1.55;
+}

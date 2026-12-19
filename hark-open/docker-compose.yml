@@ -1,0 +1,21 @@
+services:
+  hark:
+    build: .
+    env_file: .env
+    ports: ["127.0.0.1:8787:8787"]
+    volumes:
+      - ./data:/app/data
+      - ./workspace:/app/workspace
+    depends_on: [ollama]
+    restart: unless-stopped
+  ollama:
+    image: ollama/ollama:latest
+    ports: ["127.0.0.1:11434:11434"]
+    volumes: ["ollama:/root/.ollama"]
+    restart: unless-stopped
+  # Optional MCP servers (uncomment + set *_URL env to enable):
+  # filesystem-mcp:
+  #   image: mcp/filesystem:latest
+  #   ports: ["127.0.0.1:8801:8000"]
+volumes:
+  ollama:

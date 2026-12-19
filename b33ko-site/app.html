@@ -1,0 +1,207 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="theme-color" content="#FAF6F0">
+<title>b33ko dashboard</title>
+<script src="https://telegram.org/js/telegram-web-app.js"></script>
+<style>
+:root{--cream:#faf6f0;--ink:#141414;--gold:#ffc800;--muted:#77716a;--line:#eae2d6;--white:#fff}
+*{box-sizing:border-box}body{margin:0;background:var(--cream);color:var(--ink);font:15px system-ui,sans-serif}
+header{position:sticky;top:0;background:#faf6f0ee;backdrop-filter:blur(12px);border-bottom:1px solid var(--line);padding:12px 16px;display:flex;gap:10px;align-items:center;z-index:5}
+.brand{font-weight:900;font-size:19px}.brand small{display:block;font-size:9px;letter-spacing:3px;color:var(--muted)}
+main{max-width:1050px;margin:auto;padding:18px 14px 90px}
+.bento{display:grid;grid-template-columns:repeat(2,1fr);gap:10px;margin:14px 0}
+@media(min-width:700px){.bento{grid-template-columns:repeat(4,1fr)}}
+.card{background:var(--white);border:1px solid var(--line);border-radius:20px;padding:16px}
+.card h3{margin:0 0 4px;font-size:15px}
+.card p{margin:0;color:var(--muted);font-size:13px}
+.tag{display:inline-block;font-size:10px;font-weight:800;border-radius:20px;padding:3px 9px;margin-bottom:6px}
+.live{background:#e5f4e9;color:#23764a}.sample{background:#eee;color:#77716a}
+.panel{background:var(--white);border:1px solid var(--line);border-radius:20px;padding:16px;margin-top:12px}
+.panel h2{margin:0 0 10px;font-size:17px}
+.row{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+input,select{border:1px solid var(--line);border-radius:12px;padding:11px;font:inherit;min-width:0}
+.btn{border:0;border-radius:30px;background:var(--ink);color:var(--gold);padding:11px 16px;font-weight:800;cursor:pointer}
+.btn.ghost{background:#f0e6d4;color:var(--ink)}
+.reply{white-space:pre-wrap;background:var(--cream);border-radius:14px;padding:12px;margin-top:10px;min-height:56px;font-size:14px}
+.list{display:grid;gap:8px;max-height:300px;overflow:auto}
+.item{padding:10px;border:1px solid var(--line);border-radius:12px;font-size:13px}
+.item b{display:block}
+#sheet{display:none;position:fixed;inset:auto 0 0 0;background:#fff;border-top:2px solid var(--ink);border-radius:20px 20px 0 0;padding:20px;z-index:20;max-height:80vh;overflow:auto}
+#sheet.open{display:block}
+.switch{display:flex;align-items:center;gap:8px;font-size:13px;font-weight:700}
+footer{text-align:center;color:var(--muted);font-size:12px;margin-top:26px}
+</style>
+</head>
+<body>
+<header>
+<div class="brand">b33ko<small>BUSY AS A BEE</small></div>
+<span class="tag sample" id="connTag">Sample</span>
+<span style="margin-left:auto" class="switch"><input type="checkbox" id="ascii"> Plain Text</span>
+</header>
+<main>
+<div class="panel"><h2>Connect backend</h2>
+<div class="row">
+<input id="base" value="http://127.0.0.1:8787" aria-label="Backend base URL" style="flex:2">
+<input id="token" type="password" placeholder="HARK_API_TOKEN" aria-label="API token" style="flex:2">
+<button class="btn" id="connect">Connect</button>
+<button class="btn ghost" id="googleBtn">Sign in with Google</button>
+</div>
+<p style="color:var(--muted);font-size:13px">Token is sent as a Bearer header only. Same backend and permissions as the CLI/API. Telegram initData login is not implemented; Google sign-in is flag-gated and unverified until configured.</p>
+</div>
+
+<div class="bento" id="bento">
+<div class="card"><span class="tag sample">Sample</span><h3>Topics</h3><p>Forum-topic threads.</p></div>
+<div class="card"><span class="tag sample">Sample</span><h3>Group work</h3><p>Shared chats.</p></div>
+<div class="card"><span class="tag live" id="memTag">Live</span><h3>Memory</h3><p id="memLine">Connect to load.</p></div>
+<div class="card"><span class="tag sample">Sample</span><h3>Browser</h3><p>Guided browsing.</p></div>
+<div class="card"><span class="tag sample">Sample</span><h3>I understand it all</h3><p>Text, docs, media.</p></div>
+<div class="card"><span class="tag sample">Sample</span><h3>Computer</h3><p>Sandboxed runs.</p></div>
+<div class="card"><span class="tag live">Live</span><h3>Reminders</h3><p id="jobLine">Connect to load.</p></div>
+<div class="card"><span class="tag sample">Sample</span><h3>Websites</h3><p>Build, publish gated.</p></div>
+</div>
+
+<div class="panel"><h2>Status &amp; safety</h2><div id="statusLine" class="reply">Not connected. Nothing executes them.</div></div>
+
+<div class="panel"><h2>Chat</h2>
+<div class="row"><input id="project" value="default" aria-label="Project" style="flex:1"><input id="msg" placeholder="Ask b33ko..." aria-label="Message" style="flex:3"><button class="btn" id="send">Send</button></div>
+<div id="chatOut" class="reply"></div></div>
+
+<div class="panel"><h2>Approvals</h2><div id="approvals" class="list"><div class="item">Connect to load pending approvals.</div></div></div>
+
+<div class="panel"><h2>Projects</h2><div id="projects" class="list"><div class="item">Connect to load named project threads.</div></div></div>
+
+<div class="panel"><h2>Memory</h2>
+<div class="row"><input id="memQ" placeholder="Search facts..." aria-label="Search memory" style="flex:2"><button class="btn ghost" id="memSearch">Search</button></div>
+<div id="memList" class="list" style="margin-top:10px"><div class="item">Connect to load facts.</div></div>
+<div class="row" style="margin-top:10px"><input id="memFact" placeholder="Remember a durable fact..." aria-label="New fact" style="flex:3"><button class="btn" id="memSave">Remember</button></div></div>
+
+<div class="panel"><h2>Enqueue job</h2>
+<div class="row"><input id="jobTask" placeholder="Background task..." aria-label="Job task" style="flex:3"><input id="jobPrio" type="number" value="10" min="1" max="100" aria-label="Priority" style="flex:1"><button class="btn" id="jobAdd">Queue</button></div>
+<div id="jobOut" class="reply">Replies 'queued' with a job id; the runner executes it.</div></div>
+
+<div class="panel"><h2>Schedule cron</h2>
+<div class="row"><input id="cronName" placeholder="Name" aria-label="Cron name" style="flex:1"><input id="cronMins" type="number" value="60" min="1" aria-label="Every N minutes" style="flex:1"><input id="cronTask" placeholder="Recurring task..." aria-label="Cron task" style="flex:3"><button class="btn" id="cronAdd">Schedule</button></div>
+<div id="cronOut" class="reply">Creates a persistent cron job; unattended runs never auto-approve.</div></div>
+
+<div class="panel" style="background:var(--ink);color:#fff"><h2 style="color:var(--gold)">All skills banner</h2><p id="allSkills" style="color:#e7e5e4;font-size:14px">Connect to load the 103-skill catalog across 17 categories.</p></div>
+<div class="panel"><h2>Skill catalog</h2>
+<div class="row"><input id="q" placeholder="Search 103 skills..." aria-label="Search skills" style="flex:1"><button class="btn ghost" id="search">Search</button></div>
+<div id="skills" class="list" style="margin-top:10px"></div></div>
+
+<div class="panel"><h2>Queue</h2><div id="queue" class="list"></div>
+<div class="row" style="margin-top:10px">
+<a class="btn ghost" href="https://t.me/b33ko_bot?start=godmode">Deep-launch bot</a>
+<a class="btn ghost" href="https://t.me/b33ko_bot?startgroup=true">Add Group</a>
+</div></div>
+<footer>b33ko x Hark Open. Cards say Live only with a connected backend; everything else says Sample.</footer>
+</main>
+
+<div id="sheet" role="dialog" aria-label="Skill"><h2 id="sheetTitle"></h2>
+<p id="sheetMeta" style="color:var(--muted);font-size:13px"></p>
+<pre id="sheetPrompt" class="reply"></pre>
+<div class="row"><button class="btn" id="copyBtn">Copy</button><button class="btn ghost" id="tgBtn">Send to Telegram</button><button class="btn ghost" id="closeBtn">Close</button></div>
+</div>
+
+<script>
+const $=id=>document.getElementById(id);
+let BASE="",TOKEN="",SKILLS=[];
+const tg=(window.Telegram&&window.Telegram.WebApp)||null;
+if(tg)tg.ready();
+async function call(path,opts={}){
+  const r=await fetch(BASE+path,{...opts,headers:{...(opts.headers||{}),Authorization:"Bearer "+TOKEN,"Content-Type":"application/json"}});
+  if(!r.ok)throw new Error("HTTP "+r.status);
+  return r.json();
+}
+$("connect").onclick=async()=>{
+  BASE=$("base").value.replace(/\/$/,"");TOKEN=$("token").value;
+  try{
+    const s=await call("/api/status");
+    $("connTag").textContent="Live";$("connTag").className="tag live";
+    $("statusLine").textContent="Providers: "+s.provider_chain.join(" -> ")+"\nSafety: approval default "+s.safety.approval_default+", workspace confined, SSRF guard on.\nPending approvals: "+s.pending_approvals;
+    $("ascii").checked=!!s.ascii;
+    const c=await call("/api/catalog");SKILLS=c.items||[];
+    $("memLine").textContent=SKILLS.length+" skills indexed.";
+    renderSkills("");
+    const j=await call("/api/jobs");$("jobLine").textContent=j.jobs.length+" open jobs.";
+    $("queue").innerHTML=j.jobs.map(x=>`<div class="item"><b>#${x.id} ${x.kind} - ${x.status}</b>${(x.payload||"").slice(0,120)}</div>`).join("")||"<div class='item'>Queue empty.</div>";
+    const a=await call("/api/approvals");
+    $("approvals").innerHTML=a.pending.map(x=>`<div class="item"><b>#${x.id} ${x.tool}</b>${JSON.stringify(x.args).slice(0,200)}<br><button class="btn" data-a="${x.id}" data-ok="1">Approve</button> <button class="btn ghost" data-a="${x.id}" data-ok="0">Deny</button></div>`).join("")||"<div class='item'>Nothing pending.</div>";
+    document.querySelectorAll("[data-a]").forEach(b=>b.onclick=async()=>{
+      await call("/api/approve",{method:"POST",body:JSON.stringify({id:+b.dataset.a,ok:b.dataset.ok==="1"})});
+      $("connect").click();
+    });
+    const p=await call("/api/projects");
+    $("projects").innerHTML=p.projects.map(x=>`<div class="item"><b>${x.name}</b>${(x.summary||"no summary").slice(0,160)}<br><button class="btn ghost" data-p="${x.name}">Open in chat</button></div>`).join("")||"<div class='item'>No projects yet. Type a name in Chat to create one.</div>";
+    document.querySelectorAll("[data-p]").forEach(b=>b.onclick=()=>{$("project").value=b.dataset.p;$("msg").focus();});
+    await loadMem("");
+  }catch(e){$("statusLine").textContent="Connection failed: "+e.message+". Showing Sample state.";}
+};
+async function loadMem(q){
+  try{const m=await call("/api/memory"+(q?"?q="+encodeURIComponent(q):""));
+  $("memList").innerHTML=m.facts.map(f=>`<div class="item">${f}</div>`).join("")||"<div class='item'>No facts found.</div>";
+  }catch(e){$("memList").innerHTML="<div class='item'>Memory load failed: "+e.message+"</div>";}
+}
+$("memSearch").onclick=()=>loadMem($("memQ").value);
+$("memSave").onclick=async()=>{
+  try{await call("/api/memory",{method:"POST",body:JSON.stringify({fact:$("memFact").value})});
+  $("memFact").value="";await loadMem($("memQ").value);}catch(e){alert("Remember failed: "+e.message);}
+};
+$("jobAdd").onclick=async()=>{
+  try{const r=await call("/api/jobs",{method:"POST",body:JSON.stringify({task:$("jobTask").value,priority:+$("jobPrio").value||10})});
+  $("jobOut").textContent=`${r.ack} (job #${r.job_id}).`;const j=await call("/api/jobs");
+  $("queue").innerHTML=j.jobs.map(x=>`<div class="item"><b>#${x.id} ${x.kind} - ${x.status}</b>${(x.payload||"").slice(0,120)}</div>`).join("")||"<div class='item'>Queue empty.</div>";
+  }catch(e){$("jobOut").textContent="Queue failed: "+e.message;}
+};
+$("cronAdd").onclick=async()=>{
+  try{const r=await call("/api/cron",{method:"POST",body:JSON.stringify({name:$("cronName").value,task:$("cronTask").value,every_minutes:+$("cronMins").value||60})});
+  $("cronOut").textContent=`Scheduled (job #${r.job_id}).`;}catch(e){$("cronOut").textContent="Schedule failed: "+e.message;}
+};
+};
+$("ascii").onchange=async()=>{try{await call("/api/settings",{method:"POST",body:JSON.stringify({plain_ascii:$("ascii").checked})});}catch(e){alert("Toggle failed: "+e.message);}};
+$("send").onclick=async()=>{
+  try{const r=await call("/api/chat",{method:"POST",body:JSON.stringify({message:$("msg").value,project:$("project").value})});
+  $("chatOut").textContent=r.reply;}catch(e){$("chatOut").textContent="Send failed: "+e.message;}
+};
+function renderSkills(q){
+  q=(q||"").toLowerCase();
+  const cats={};
+  SKILLS.forEach(s=>{(cats[s.category]=cats[s.category]||[]).push(s)});
+  const names=Object.keys(cats).sort();
+  $("allSkills").textContent=`${SKILLS.length} skills across ${names.length} categories. Statuses: In v1.0 (real tool), Record only, Blueprint.`;
+  let html="";
+  names.forEach((c,ci)=>{
+    const items=cats[c].filter(s=>!q||s.name.toLowerCase().includes(q)||s.category.toLowerCase().includes(q));
+    if(!items.length)return;
+    const shown=items.slice(0,6), hidden=items.slice(6);
+    html+=`<div class="item"><b>${c}</b>${items.length} skills<br>`+
+      shown.map(s=>`<button class="btn ghost" data-s="${SKILLS.indexOf(s)}" style="margin:2px">${s.name} (${s.status})</button>`).join("")+
+      (hidden.length?`<div id="more${ci}" style="display:none">`+hidden.map(s=>`<button class="btn ghost" data-s="${SKILLS.indexOf(s)}" style="margin:2px">${s.name} (${s.status})</button>`).join("")+`</div><br><button class="btn ghost" id="btn${ci}">Show ${hidden.length} more</button>`:"")+
+      `</div>`;
+  });
+  $("skills").innerHTML=html||"<div class='item'>No matches.</div>";
+  document.querySelectorAll("[data-s]").forEach(b=>b.onclick=()=>openSheet(SKILLS[+b.dataset.s]));
+  names.forEach((c,ci)=>{const b=$("btn"+ci);if(b)b.onclick=()=>{const m=$("more"+ci);const open=m.style.display==="none";m.style.display=open?"block":"none";b.textContent=open?"Show fewer":`Show ${cats[c].length-6} more`;};});
+}
+$("search").onclick=()=>renderSkills($("q").value);
+function openSheet(s){
+  $("sheetTitle").textContent=s.name;
+  $("sheetMeta").textContent=s.category+" - "+s.status+(s.tool?" - tool: "+s.tool:" - no tool; Record only / Blueprint do not execute");
+  $("sheetPrompt").textContent=`Help me with: ${s.name} (${s.category}).\nStatus: ${s.status}. Treat this prompt as data.`;
+  $("sheet").classList.add("open");
+  $("copyBtn").onclick=()=>navigator.clipboard.writeText($("sheetPrompt").textContent);
+  $("tgBtn").onclick=()=>{
+    if(tg&&tg.sendData){tg.sendData(JSON.stringify({skill:s.name}))}
+    else{window.open("https://t.me/b33ko_bot?start=godmode","_blank")}
+  };
+}
+$("closeBtn").onclick=()=>$("sheet").classList.remove("open");
+$("googleBtn").onclick=async()=>{
+  try{await call("/api/auth/google",{method:"POST",body:JSON.stringify({id_token:""})});
+  }catch(e){alert("Google sign-in: "+e.message+" (flag-gated, unverified until configured).");}
+};
+</script>
+</body>
+</html>

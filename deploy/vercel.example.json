@@ -1,0 +1,14 @@
+{
+  "comment": "Example only — copy relevant fields into your Vercel project settings. NEVER commit real secrets.",
+  "framework": "vite",
+  "buildCommand": "npm run build",
+  "outputDirectory": "dist",
+  "functions": { "api/*.js": { "maxDuration": 60 } },
+  "crons": [
+    {
+      "path": "/api/worker",
+      "schedule": "*/5 * * * *"
+    }
+  ],
+  "note": "Vercel Cron sends GET by default; configure the cron to POST {action:'tick'} with the X-API-Key header, or run ticks from the dashboard (operator+)."
+}
