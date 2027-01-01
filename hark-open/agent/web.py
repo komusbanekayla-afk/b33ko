@@ -182,14 +182,26 @@ def make_handler(backend):
             body = self._read_json()
             if parsed.path == "/api/chat":
                 from .core import Agent
-                msg = str(body.get("message", ""))[:20000]
+                msg = str(body.get("message", ""))[:20000].strip()
                 if not msg:
                     return self._send(400, {"error": "message required"})
-                proj = str(body.get("project", "default"))[:60]
+                proj = str(body.get("project", "default"))[:60].strip()
+                if not proj:
+                    return self._send(400, {"error": "project required"})
                 backend.memory.project_get_or_create(proj)
-                backend.memory.project_add_message(proj, "user", msg)
                 agent = Agent(memory=backend.memory, plugins=backend.plugins)
-                reply = agent.run(msg)
+                history = backend.memory.project_messages(proj, 40)
+                agent.history = [
+                    {"role": row["role"], "content": row["content"]}
+                    for row in history
+                    if row.get("role") in ("user", "assistant") and row.get("content")
+                ][-40:]
+                try:
+                    reply = agent.run(msg)
+                except Exception as exc:
+                    print("web agent error:", type(exc).__name__)
+                    return self._send(503, {"error": "agent temporarily unavailable"})
+                backend.memory.project_add_message(proj, "user", msg)
                 backend.memory.project_add_message(proj, "assistant", reply)
                 return self._send(200, {"reply": reply, "project": proj})
             if parsed.path == "/api/approve":
