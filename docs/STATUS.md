@@ -13,7 +13,7 @@ No merge to master or production deployment performed.
 | Unauthenticated task API | 063c88ed34745f70ff9f69a103ee861341d3c1a7 | Run #52, 53183590200, Python/frontend/mobile passed | Passed |
 | Teams UI task API contract fix | 1d13bf999c917a0fc09cab166cda94cf7979cdd0 | Run #54, 53183800102, Python/frontend/mobile passed | Passed |
 | Teams API-level submission/execution/status integration test | 8e7cebf7c6f76d4dc5d6a651d0965c77f674d2ec | Run #56, 53183877301, Python/frontend/mobile passed | Passed; API-level, not browser |
-| Restart/cancellation demonstration harness | e2b29fe4be4518c265bccb52d2f8ebb5e5e154f6 | Run #57, 53183912473 | Pending at last check; harness simulates listener restart in one process, not an OS process restart |
+| Restart/cancellation demonstration harness | e2b29fe4be4518c265bccb52d2f8ebb5e5e154f6 | Run #57, 53183912473, Python/frontend/mobile passed | Passed as an in-process listener restart simulation, not an OS process restart |
 
 Run #52 Python job: success. The three-test gate is certified green on 063c88ed34745f70ff9f69a103ee861341d3c1a7.
 
@@ -66,4 +66,4 @@ The test uses a MOCK Agent response. Genuine model execution is blocked until a 
 
 ## Next gate
 
-Confirm run #57 is green. Then implement a genuine subprocess/process-restart recovery demo and verify it before starting the secrets vault, the first Phase 4 deliverable.
+Run #57 is green. Next implement a genuine subprocess/process-restart recovery demo and verify it before starting the secrets vault, the first Phase 4 deliverable.
