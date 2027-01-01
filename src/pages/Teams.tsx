@@ -20,12 +20,12 @@ export default function Teams(){
  const [loading,setLoading]=useState(true),[error,setError]=useState(''),[busy,setBusy]=useState('');
  const [department,setDepartment]=useState('executive'),[title,setTitle]=useState(''),[message,setMessage]=useState('');
  const {role}=useAuth(),{toasts,notify}=useToasts(),canWrite=role==='admin'||role==='operator';
- const load=async()=>{try{setError('');const [a,t]=await Promise.all([api<Agent[]>('/api/agents'),api<{tasks:Task[]}>('/api/orchestration')]);setAgents(a);setTasks(t.tasks||[]);}catch(e){setError(errMsg(e));}finally{setLoading(false);}};
+ const load=async()=>{try{setError('');const [a,t]=await Promise.all([api<Agent[]>('/api/agents'),api<{tasks:Task[]}>('/api/tasks')]);setAgents(a);setTasks(t.tasks||[]);}catch(e){setError(errMsg(e));}finally{setLoading(false);}};
  useEffect(()=>{void load();const timer=setInterval(()=>void load(),8000);return()=>clearInterval(timer);},[]);
  const provision=async(team:Team,name:string)=>{setBusy(name);try{await api('/api/agents',{method:'POST',body:{name,kind:team.kind,provider:'unassigned',config:{team:team.name,team_role:name}}});notify('ok','Agent registry record created. Configure a provider before execution.');await load();}catch(e){notify('err',errMsg(e));}finally{setBusy('');}};
- const submit=async(e:React.FormEvent)=>{e.preventDefault();setBusy('submit');try{await api('/api/orchestration',{method:'POST',body:{department,title,payload:{message},idempotency_key:crypto.randomUUID(),max_attempts:3}});setTitle('');setMessage('');notify('ok','Task durably queued.');await load();}catch(e){notify('err',errMsg(e));}finally{setBusy('');}};
- const run=async(id:string)=>{setBusy(id);try{await api('/api/orchestration?id='+encodeURIComponent(id)+'&action=run',{method:'POST',body:{}});await load();}catch(e){notify('err',errMsg(e));}finally{setBusy('');}};
- const cancel=async(id:string)=>{setBusy(id);try{await api('/api/orchestration?id='+encodeURIComponent(id)+'&action=cancel',{method:'POST',body:{}});await load();}catch(e){notify('err',errMsg(e));}finally{setBusy('');}};
+ const submit=async(e:React.FormEvent)=>{e.preventDefault();setBusy('submit');try{await api('/api/tasks',{method:'POST',body:{department,title,payload:{message},idempotency_key:crypto.randomUUID(),max_attempts:3}});setTitle('');setMessage('');notify('ok','Task durably queued.');await load();}catch(e){notify('err',errMsg(e));}finally{setBusy('');}};
+ const run=async(id:string)=>{setBusy(id);try{await api('/api/tasks/'+encodeURIComponent(id)+'/run',{method:'POST',body:{}});await load();}catch(e){notify('err',errMsg(e));}finally{setBusy('');}};
+ const cancel=async(id:string)=>{setBusy(id);try{await api('/api/tasks/'+encodeURIComponent(id)+'/cancel',{method:'POST',body:{}});await load();}catch(e){notify('err',errMsg(e));}finally{setBusy('');}};
  if(loading)return <Spinner label="Loading teams and orchestration"/>;
  if(error)return <ErrorBox message={error} onRetry={load}/>;
  return <div>
