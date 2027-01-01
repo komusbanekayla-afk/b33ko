@@ -37,6 +37,10 @@ class DatabaseBackend(Protocol):
         """Return the dialect's parameter placeholder for a 1-based position."""
         ...
 
+    def table_columns(self, table: str) -> set[str]:
+        """Return column names without exposing dialect-specific catalog SQL."""
+        ...
+
 
 class SQLiteDatabase:
     """SQLite implementation retaining the project's existing local defaults."""
@@ -91,6 +95,14 @@ class SQLiteDatabase:
         if position < 1:
             raise ValueError("placeholder position must be >= 1")
         return "?"
+
+    def table_columns(self, table: str) -> set[str]:
+        if not table.replace("_", "").isalnum():
+            raise ValueError("invalid table name")
+        with self.connection() as conn:
+            return {row["name"] for row in conn.execute(
+                f"PRAGMA table_info({table})"
+            ).fetchall()}
 
     def execute(self, sql: str, params: Sequence[object] = ()):
         """Execute parameterised SQL in a managed transaction.
@@ -171,6 +183,17 @@ class PostgresDatabase:
         if position < 1:
             raise ValueError("placeholder position must be >= 1")
         return "%s"
+
+    def table_columns(self, table: str) -> set[str]:
+        if not table.replace("_", "").isalnum():
+            raise ValueError("invalid table name")
+        with self.connection() as conn:
+            rows = conn.execute(
+                "SELECT column_name FROM information_schema.columns "
+                "WHERE table_schema=current_schema() AND table_name=?",
+                (table,),
+            ).fetchall()
+            return {row["column_name"] for row in rows}
 
     @staticmethod
     def _translate_placeholders(sql: str) -> str:
