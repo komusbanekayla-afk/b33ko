@@ -1,57 +1,68 @@
 # B33KO delivery status
 
 Branch: feat/unified-agent-gateway
-HEAD before this status update: 2f42216dd3bd2ce648d85aaa762d6a366f7e08cb
-No merge to master and no production deployment.
+No merge to master or production deployment.
 
-## Real process restart
+## Cancellation-preserving recovery certification
 
-| Item | Commit | Evidence | State |
+| Item | Commit | CI evidence | State |
 |---|---|---|---|
-| Recover interrupted running tasks from SQLite | bdc9aff96c130ecfb434807762b0d95d2c03fb8f | Run #60, 53184335972, all jobs passed | Passed |
-| SIGKILL subprocess restart test | 57ed9096f472f9b263bd3ea408bcd01b50bc8bdc | Run #61, 53184359810, Python/frontend/mobile passed | Passed; test kills worker subprocess and restarts a second process using same SQLite file |
-| Backend startup recovery | 52b529bb63c90bd080d4383407808dbf27495618 | Run #64, 53184478721, all jobs passed | Passed |
-| Preserve cancellation flag during interrupted-worker recovery | 2f42216dd3bd2ce648d85aaa762d6a366f7e08cb | No CI run observed for this exact SHA | Present in branch, not yet CI-certified |
+| Cancellation-preserving recovery after interrupted worker | 2f42216dd3bd2ce648d85aaa762d6a366f7e08cb | Run #68, 53184824972: Python, frontend, mobile passed; production deploy skipped | Certified |
 
-The restart test proves a running task remains in SQLite after SIGKILL and is recovered by a new process, which resumes it to succeeded. The test uses a deterministic fake agent inside subprocesses; it does not require a model provider or external service. Cancellation-on-recovery handling is implemented, but the latest change still needs CI.
+## Durable notifications
+
+| Piece | Commit | Read-back | CI evidence | State |
+|---|---|---|---|---|
+| SQLite durable notification queue, unique dedup key, FIFO sequence, pending/retry/delivered states, Telegram transport adapter | 96af5b752637e0ce3a0184ac5a0d766902596115 | Confirmed in hark-open/agent/notifications.py | Run #70, 53185229653: Python/frontend/mobile passed | Queue and transport module present and passing |
+| Deduplication, FIFO ordering, idempotent acknowledgement, retry and Telegram-token gating tests | 7500caa18e8113948507721b9f4202fbc758f8ba | Confirmed in hark-open/tests/test_notifications.py | Run #71, 53185255424: Python/frontend/mobile passed | Passing |
+| Authenticated dashboard notification list, enqueue and acknowledge API | 9f6103ec5fb3f6fb9bba8eff9e1b03adacdb8eec | Confirmed in hark-open/agent/web.py | Run #72, 53185377573: Python/frontend/mobile passed | Passing |
+| Teams dashboard notification display and acknowledge UI | 9b2214facba93bc72e554a557a24ec8f534f56af | Confirmed in src/pages/Teams.tsx | Run #73, 53185416560 | CI queued/in progress at last check |
+| End-to-end dashboard notification API delivery test | b4700a8c494221d0bb3c740e83f4ba96deb415a7 | Confirmed in hark-open/tests/test_orchestration_api.py | Run #74, 53185449617 | CI queued/in progress at last check |
+
+Dashboard API test verifies enqueue, duplicate suppression, list visibility, acknowledgement and delivered state. UI code fetches notifications and exposes acknowledgement. Do not call the UI/API path fully CI-certified until runs #73 and #74 finish green.
+
+Delivery semantics currently implemented: durable SQLite persistence, FIFO read order, idempotent enqueue by unique dedup key, acknowledgement idempotency, and failed-send requeue for retry. This is an at-least-once retry foundation, not a complete background delivery worker with lease/claim semantics. Dashboard delivery test is awaiting run #74.
+
+Telegram transport adapter is present but no messages have been sent. It requires B33KO_TELEGRAM_BOT_TOKEN. Telegram queue dispatch, retry worker and real Telegram delivery remain blocked/unverified until the token is configured and delivery worker is implemented/tested.
 
 ## Secrets vault
 
-| Piece | Commit | Evidence | State |
-|---|---|---|---|
-| AES-256-GCM encrypted local adapter; agent-scoped key; audit table and KMS-swappable encryption provider contract | 05d66212df5f1c03c642aec30d58c69cde63415c | Run #62, 53184441268, all jobs passed | Passed |
-| Commit denied retrieval audit before returning not-found | 1ea522d8159884a2d32875cd860a90b33bf14aa9 | Run #63, 53184441268 is not this SHA; no separate run found | Present in branch; test outcome not separately certified |
-| Automatic interrupted-task recovery on backend start | 52b529bb63c90bd080d4383407808dbf27495618 | Run #64, 53184478721, all jobs passed | Passed |
-| Cryptography dependency | 7b28d6481b43a6b6670b2d448d4cb8ad6973b782 | Run #65, 53184514337, all jobs passed | Passed |
-| Vault encryption, isolation and retrieval audit tests | e70a96967f058c6f4d3da5e8cface42232f02948 | Run #66, 53184738778, all jobs passed | Passed |
-| Swappable key-management adapter interface | 2cdd8c22e6db560fdc31cbb6c633aa274ee6870f | Run #67, 53184765208, all jobs passed | Passed |
+Vault implementation and tests:
+- Encrypted local AES-GCM adapter and scoped storage: 05d66212df5f1c03c642aec30d58c69cde63415c, run #62 (53184414414) passed.
+- Retrieval audit persistence fix: 1ea522d8159884a2d32875cd860a90b33bf14aa9; audit tests included in run #66 (53184738778) passed.
+- Cryptography dependency: 7b28d6481b43a6b6670b2d448d4cb8ad6973b782, run #65 (53184514337) passed.
+- Encryption, isolation and retrieval audit tests: e70a96967f058c6f4d3da5e8cface42232f02948, run #66 (53184738778) passed.
+- Swappable key management adapter: 2cdd8c22e6db560fdc31cbb6c633aa274ee6870f, run #67 (53184765208) passed.
+Local key material uses B33KO_VAULT_KEY (URL-safe base64 encoding of 32 bytes). No cloud KMS dependency.
 
-Vault test coverage includes ciphertext-at-rest not containing plaintext, per-agent isolation, success and denied retrieval audit records, associated-data scope protection and invalid key length. Local key material is supplied through B33KO_VAULT_KEY as URL-safe base64 encoding of 32 bytes. No cloud KMS dependency.
+## Earlier orchestration evidence
+
+- SIGKILL subprocess restart test: 57ed9096f472f9b263bd3ea408bcd01b50bc8bdc, run #61 (53184359810), passed.
+- Backend startup recovery: 52b529bb63c90bd080d4383407808dbf27495618, run #64 (53184478721), passed.
+- Teams task API integration test: 8e7cebf7c6f76d4dc5d6a651d0965c77f674d2ec, run #56 (53183877301), passed.
 
 ## Remaining Phase 4
 
-| Deliverable | State | What's needed |
+| Deliverable | State | Exact unblock requirement |
 |---|---|---|
-| Durable notifications | Not started | Deduplicated durable queue, dashboard delivery test; Telegram adapter wired but blocked pending bot token |
+| Finish notification dashboard certification | Pending CI | Runs #73 and #74 must complete green; fix implementation if not |
+| Complete Telegram notification dispatch | Blocked | B33KO_TELEGRAM_BOT_TOKEN and tested queue dispatcher/worker |
 | Browser worker | Not started | Sandboxed worker, resource limits, egress policy and refused-egress test |
-| Telegram hardening | Not started | Allow-list, roles, rate limits and audit, each tested |
+| Telegram hardening | Not started | Allow-list, role checks, rate limiting and audit tests |
 | Premium UI/accessibility | Not started | axe checks and mobile breakpoint evidence |
 | Google OAuth scaffolding | Not started | Fake issuer, scopes, redirect/refresh/revocation and per-user isolation |
-| OSINT workspace | Not started | Public-source connectors, provenance and safety guardrails |
+| OSINT workspace | Not started | Public-source connectors, provenance and ethical/legal guardrails |
 | Learning engine | Not started | Guardrails, approvals, rollback and deterministic scenario |
 
-Real model execution remains blocked until a provider is configured:
-- LLM_PROVIDER and LLM_MODEL
+Real model execution remains blocked until LLM_PROVIDER and LLM_MODEL plus one provider credential/config are supplied:
 - GROQ_API_KEY (optional GROQ_BASE_URL), or
 - OPENROUTER_API_KEY (optional OPENROUTER_BASE_URL), or
 - LLM_BASE_URL and LLM_API_KEY for a compatible provider.
-Ollama in a cloud container needs a reachable LLM_BASE_URL; container localhost is not the user's machine.
+Ollama in a cloud container requires a reachable LLM_BASE_URL; container localhost is not the user's machine.
 
 ## Deployment and safety
 
 - Feature branch only; no merge to master.
 - No production deployment.
 - Staging not verified.
-- SQLite remains single-node; multi-replica operation requires shared transactional storage or a single persistent worker.
-- Telegram delivery requires bot token and webhook configuration.
-- Google real-provider OAuth requires client credentials and registered redirect URIs.
+- SQLite is single-node; multi-replica operation requires shared transactional storage or a single persistent worker.
