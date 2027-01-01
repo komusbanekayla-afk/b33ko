@@ -65,7 +65,7 @@ Ollama in a cloud container requires a reachable LLM_BASE_URL; container localho
 
 - Feature branch only; no merge to master.
 - No production deployment.
-- Staging not verified.
+- Render staging verified by CI HTTP smoke checks; Vercel staging unavailable in this session.
 - SQLite is single-node; multi-replica operation requires shared transactional storage or a single persistent worker.
 
 
@@ -74,12 +74,38 @@ Ollama in a cloud container requires a reachable LLM_BASE_URL; container localho
 | Commit | CI run | Render staging deploy | HTTP smoke check | State |
 |---|---|---|---|---|
 | eaf2a38144b3502a8ec8c0daee277844a6d85fde | #84, 53192347176: Python, frontend, mobile passed | dep-dcs0dve7bikc73f6q2bg; live at https://b33ko.onrender.com | Not run | Memory-limit test present and passing |
-| 670e7d97af2c5108ffbb0d4ede1a0f17bb397e37 | #85, 53193465427: Python, frontend, mobile passed; production deploy skipped | dep-dcs0i8k0916s73c62jk0; build succeeded and deploy live at https://b33ko.onrender.com | 2027-01-01T20:16:12Z: GET / and GET /api/tasks both HTTP 000; curl exit 6, could not resolve host b33ko.onrender.com from agent execution environment | DNS/egress code certified; staging smoke check blocked |
+| 670e7d97af2c5108ffbb0d4ede1a0f17bb397e37 | #85, 53193465427: Python, frontend, mobile passed; production deploy skipped | dep-dcs0i8k0916s73c62jk0; build succeeded and deploy live at https://b33ko.onrender.com | Agent sandbox DNS unavailable; not used as health evidence | DNS/egress code certified; CI smoke-check mechanism added in a77f971 |
 
 DNS rebinding protection is present in commit 670e7d97af2c5108ffbb0d4ede1a0f17bb397e37 and passing in run #85 (53193465427). Hostnames are resolved before connection, non-public resolved addresses are refused, and the connection is pinned to a validated resolved address. Tests prove private resolution is refused and public resolution is accepted.
 
-The Render staging service is authorised by the user: service b33ko, https://b33ko.onrender.com, connected to feat/unified-agent-gateway (not master). Deployment dep-dcs0i8k0916s73c62jk0 is live, but HTTP smoke verification is blocked by DNS resolution failure from the available agent environment. Do not infer application health from Render deploy status alone.
+The Render staging service is authorised by the user: service b33ko, https://b33ko.onrender.com, connected to feat/unified-agent-gateway (not master). CI is the staging smoke-check path because the agent sandbox has no outbound DNS. Run #87 (53194168291) verified GET / = HTTP 200 and unauthenticated GET /api/tasks = HTTP 401 as expected. Run #89 (53194809320) repeated both checks successfully after the API integration test commit.
 
 Vercel staging is Blocked this session: no Vercel deployment access/integration available.
 
-Browser-worker API integration test (submit → poll → retrieve → cancel through HTTP API) is not in branch. Do not proceed to Telegram hardening until the staging HTTP smoke check succeeds and API integration test is committed, read back, CI-passing and staged.
+Browser-worker API integration test is present in commit a5c8d811c213ee38639c43e3cde311e5343e610b and passing in run #89 (53194809320): test_submit_poll_retrieve_and_cancel_via_http_api covers HTTP submit, poll, result retrieval and cancellation. Render staging deploy dep-dcs0ne5bedkc73dn3gu0 is live at https://b33ko.onrender.com. CI smoke check in run #89: GET / = 200; unauthenticated GET /api/tasks = 401. Run #88 (53194414825) failed because the test did not initialize its HTTP server; corrected in a5c8d81 and retained.
+
+
+## Reconciled staging and browser API evidence — 2027-01-01
+
+| Commit | CI run | Render staging deploy | CI HTTP smoke | State |
+|---|---|---|---|---|
+| a77f9719d3809e57f9e21b6a149a9203f0c14c71 | #87, 53194168291: frontend, Python, mobile passed | Existing staging deploy dep-dcs0i8k0916s73c62jk0 live at check | 2027-01-01T20:20:54Z: GET / = 200; unauthenticated GET /api/tasks = 401 | Smoke-check mechanism certified |
+| fc8ce87ac80cc93a70ff046804d7f0d9cfa48474 | #88, 53194414825: Python failed; frontend/mobile passed | dep-dcs0lt67bikc73f75if0 deployed, later superseded | Not certified because Python failed | API test initially failed due to test setup; corrected in next commit |
+| a5c8d811c213ee38639c43e3cde311e5343e610b | #89, 53194809320: Python (127 tests), frontend, mobile passed; production deploy skipped | dep-dcs0ne5bedkc73dn3gu0 live at https://b33ko.onrender.com | 2027-01-01T20:26:10Z: GET / = 200; unauthenticated GET /api/tasks = 401 | Browser-worker HTTP API integration certified |
+
+Run #86 (53193779374) passed Python, frontend and mobile. The agent sandbox DNS limitation is settled: it has no outbound DNS resolution. CI Actions performs staging HTTP checks; sandbox DNS failures are not staging health evidence.
+
+## Production readiness — blocked, no production deployment performed
+
+The user authorised production deployment in principle, but production prerequisites are not verified and must be supplied/configured before any production deployment:
+
+| Requirement | Current evidence | Exact required names / action |
+|---|---|---|
+| Supabase production Postgres | No Postgres adapter or Postgres CI suite is present; current Hark memory implementation is SQLite-specific | Implement a Postgres adapter with SQLite retained for local/test, then run full tests against a CI Postgres service. Configure SUPABASE_URL, SUPABASE_ANON_KEY, SUPABASE_SERVICE_ROLE_KEY in production Vercel and Render environments |
+| Vercel production | Vercel production environment access/variable inventory unavailable in this session | Verify production project access and required variables by name. Production workflow is master-only; any merge requires a separate exact commit-list review and one-word confirmation |
+| Render production backend | Only Render service found is b33ko, connected to feat/unified-agent-gateway; its environment variable list is empty. This is the authorised staging service, not a separately verified production service | Provide/identify a separate production Render service and configure required production variables there; do not repurpose staging as production |
+| TinyFish OSINT provider | No TinyFish connector implementation or provisioned key verified | TINYFISH_API_KEY |
+| Telegram delivery | Not enabled | B33KO_TELEGRAM_BOT_TOKEN |
+| Real model execution | Not enabled | LLM_PROVIDER, LLM_MODEL and one provider credential (e.g. GROQ_API_KEY, OPENROUTER_API_KEY, or LLM_API_KEY with LLM_BASE_URL) |
+
+No production URL, Vercel production deploy ID, production Render deploy ID, or production HTTP 2xx has been certified. Production remains undeployed. Do not mark production ready based on the staging service.
