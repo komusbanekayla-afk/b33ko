@@ -16,12 +16,13 @@ No merge to master or production deployment.
 | SQLite durable notification queue, unique dedup key, FIFO sequence, pending/retry/delivered states, Telegram transport adapter | 96af5b752637e0ce3a0184ac5a0d766902596115 | Confirmed in hark-open/agent/notifications.py | Run #70, 53185229653: Python/frontend/mobile passed | Queue and transport module present and passing |
 | Deduplication, FIFO ordering, idempotent acknowledgement, retry and Telegram-token gating tests | 7500caa18e8113948507721b9f4202fbc758f8ba | Confirmed in hark-open/tests/test_notifications.py | Run #71, 53185255424: Python/frontend/mobile passed | Passing |
 | Authenticated dashboard notification list, enqueue and acknowledge API | 9f6103ec5fb3f6fb9bba8eff9e1b03adacdb8eec | Confirmed in hark-open/agent/web.py | Run #72, 53185377573: Python/frontend/mobile passed | Passing |
-| Teams dashboard notification display and acknowledge UI | 9b2214facba93bc72e554a557a24ec8f534f56af | Confirmed in src/pages/Teams.tsx | Run #73, 53185416560 | CI queued/in progress at last check |
-| End-to-end dashboard notification API delivery test | b4700a8c494221d0bb3c740e83f4ba96deb415a7 | Confirmed in hark-open/tests/test_orchestration_api.py | Run #74, 53185449617 | CI queued/in progress at last check |
+| Teams dashboard notification display and acknowledge UI | 9b2214facba93bc72e554a557a24ec8f534f56af | Confirmed in src/pages/Teams.tsx | Run #73, 53185416560: Python/frontend/mobile passed | Certified |
+| End-to-end dashboard notification API delivery test | b4700a8c494221d0bb3c740e83f4ba96deb415a7 | Confirmed in hark-open/tests/test_orchestration_api.py | Run #74, 53185449617: Python failed; scanner falsely matched fixture `dashboard-task-complete-1`; frontend/mobile passed | Not certified |
+| Secret-scanner fixture correction (renamed dedup fixture; test retained unchanged in behavior) | e2f2a49588a87367261c9abfbc862b66c6878ddd | Confirmed in test file; regex scan of fixture now has no matches | Run #76, 53185984724 | In progress at last check |
 
-Dashboard API test verifies enqueue, duplicate suppression, list visibility, acknowledgement and delivered state. UI code fetches notifications and exposes acknowledgement. Do not call the UI/API path fully CI-certified until runs #73 and #74 finish green.
+Dashboard API test verifies enqueue, duplicate suppression, list visibility, acknowledgement and delivered state. UI code fetches notifications and exposes acknowledgement. Teams UI change is certified by #73. Dashboard API delivery test remains uncertified until corrected run #76 passes.
 
-Delivery semantics currently implemented: durable SQLite persistence, FIFO read order, idempotent enqueue by unique dedup key, acknowledgement idempotency, and failed-send requeue for retry. This is an at-least-once retry foundation, not a complete background delivery worker with lease/claim semantics. Dashboard delivery test is awaiting run #74.
+Delivery semantics currently implemented: durable SQLite persistence, FIFO read order, idempotent enqueue by unique dedup key, acknowledgement idempotency, and failed-send requeue for retry. This is an at-least-once retry foundation, not a complete background delivery worker with lease/claim semantics. Dashboard delivery test failed run #74 due to a secret-scanner false positive in a test fixture; corrected fixture is awaiting run #76.
 
 Telegram transport adapter is present but no messages have been sent. It requires B33KO_TELEGRAM_BOT_TOKEN. Telegram queue dispatch, retry worker and real Telegram delivery remain blocked/unverified until the token is configured and delivery worker is implemented/tested.
 
@@ -45,7 +46,7 @@ Local key material uses B33KO_VAULT_KEY (URL-safe base64 encoding of 32 bytes). 
 
 | Deliverable | State | Exact unblock requirement |
 |---|---|---|
-| Finish notification dashboard certification | Pending CI | Runs #73 and #74 must complete green; fix implementation if not |
+| Finish notification dashboard certification | Pending CI | Run #76 must pass after the non-secret fixture string correction |
 | Complete Telegram notification dispatch | Blocked | B33KO_TELEGRAM_BOT_TOKEN and tested queue dispatcher/worker |
 | Browser worker | Not started | Sandboxed worker, resource limits, egress policy and refused-egress test |
 | Telegram hardening | Not started | Allow-list, role checks, rate limiting and audit tests |
