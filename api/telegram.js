@@ -93,8 +93,34 @@ async function handleUpdate(msg) {
     return { handled: true };
   }
   if (command === 'message') {
-    await send('Noted. Use /task <title> to file this as a task, or /help for commands.');
-    return { handled: true };
+    const agentUrl = process.env.HARK_AGENT_URL || '';
+    const sharedSecret = process.env.HARK_TELEGRAM_SHARED_SECRET || '';
+    if (!agentUrl || !sharedSecret) {
+      await send('My AI agent service is not connected yet. Your message was not processed. Please try again later.');
+      return { handled: true, reason: 'agent_not_configured' };
+    }
+    try {
+      const endpoint = new URL('/internal/telegram/chat', agentUrl);
+      const response = await fetch(endpoint, {
+        method: 'POST',
+        headers: { 'content-type': 'application/json', 'x-b33ko-telegram-secret': sharedSecret },
+        body: JSON.stringify({ message: arg, project: 'telegram-' + chatId, chat_id: chatId }),
+        signal: AbortSignal.timeout(45000),
+      });
+      const result = await response.json().catch(() => ({}));
+      if (!response.ok || typeof result.reply !== 'string' || !result.reply.trim()) {
+        console.error('Telegram agent bridge failed:', response.status);
+        await send('I could not reach my AI agent just now. Your message was not processed; please try again shortly.');
+        return { handled: true, reason: 'agent_unavailable' };
+      }
+      await send(result.reply);
+      await activity('telegram:' + chatId, 'telegram.agent_reply', 'telegram', chatId, {});
+      return { handled: true, agent: true };
+    } catch (e) {
+      console.error('Telegram agent bridge error:', e && e.name ? e.name : 'Error');
+      await send('My AI agent is temporarily unavailable. Your message was not processed; please try again shortly.');
+      return { handled: true, reason: 'agent_unavailable' };
+    }
   }
   await send('Unknown command. Try /help.');
   return { handled: true };
