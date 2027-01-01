@@ -38,6 +38,8 @@ class Backend:
         from .orchestration import TaskStore
         self.tasks = TaskStore()
         self.tasks.recover_interrupted()
+        from .notifications import NotificationQueue
+        self.notifications = NotificationQueue()
 
     # -- approval helpers used by tests and UI --
     def request_approval(self, tool, args, by="api"):
@@ -139,6 +141,8 @@ def make_handler(backend):
                     {"id": k, **v} for k, v in backend.pending_approvals.items()]})
             if parsed.path == "/api/tasks":
                 return self._send(200, {"tasks": backend.tasks.list()})
+            if parsed.path == "/api/notifications":
+                return self._send(200, {"notifications": backend.notifications.list()})
             if parsed.path.startswith("/api/tasks/"):
                 parts = parsed.path.strip("/").split("/")
                 if len(parts) == 3:
@@ -248,6 +252,22 @@ def make_handler(backend):
                     "task", {"task": task}, priority=max(1, min(prio, 100)),
                     idempotency_key=str(body.get("idempotency_key", ""))[:120])
                 return self._send(200, {"ok": True, "job_id": jid, "ack": "queued"})
+            if parsed.path == "/api/notifications":
+                if body.get("action") == "ack":
+                    item = backend.notifications.acknowledge(str(body.get("id", "")))
+                    if not item: return self._send(404, {"error": "notification not found"})
+                    return self._send(200, {"notification": item})
+                try:
+                    item, created = backend.notifications.enqueue(
+                        channel=body.get("channel", "dashboard"),
+                        recipient=body.get("recipient", "dashboard"),
+                        title=body.get("title", ""),
+                        body=body.get("body", ""),
+                        dedup_key=body.get("dedup_key", ""),
+                        payload=body.get("payload", {}))
+                except (TypeError, ValueError) as exc:
+                    return self._send(400, {"error": str(exc)})
+                return self._send(201 if created else 200, {"notification": item, "created": created})
             if parsed.path == "/api/tasks":
                 from .orchestration import TaskStore
                 if self.command == "GET":
