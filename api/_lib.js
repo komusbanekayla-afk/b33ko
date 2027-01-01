@@ -1,3 +1,4 @@
+import supabase from './db-client.js';
 export const BUILD_ID = 'b33ko-ops-20261219-01';
 export const APP_NAME = 'B33KO Operations Platform';
 export const ALLOWED_IDS = process.env.TELEGRAM_ALLOWED_IDS ? process.env.TELEGRAM_ALLOWED_IDS.split(',') : [];
@@ -45,15 +46,33 @@ export const hasRole = (ctx, ...roles) => ctx.role && roles.includes(ctx.role);
 
 export async function authContext(req) {
   const apiKey = req.headers['x-api-key'];
-  const authHeader = req.headers.authorization;
+  const authHeader = req.headers.authorization || '';
 
-  // Service role (admin) - server-side only
+  // Explicit server-to-server admin key. Never expose this value to browser code.
   if (process.env.SUPABASE_SERVICE_ROLE_KEY && apiKey === process.env.SUPABASE_SERVICE_ROLE_KEY) {
     return { ok: true, role: 'admin', email: 'service@b33ko.dev' };
   }
 
-  // No auth - deny access (fail closed)
-  return { ok: false, role: null, error: 'Unauthorized' };
+  // Browser sessions use Supabase access tokens (Bearer JWT), not the service key.
+  if (!authHeader.startsWith('Bearer ')) return { ok: false, role: null, error: 'Unauthorized' };
+  const token = authHeader.slice(7).trim();
+  if (!token) return { ok: false, role: null, error: 'Unauthorized' };
+
+  try {
+    const { data: { user }, error } = await supabase.auth.getUser(token);
+    if (error || !user) return { ok: false, role: null, error: 'Invalid or expired token' };
+    const { data: appUser, error: appError } = await supabase
+      .from('app_users').select('role,active,email').eq('auth_id', user.id).maybeSingle();
+    if (appError) {
+      console.error('App user lookup error:', appError);
+      return { ok: false, role: null, error: 'User authorization lookup failed' };
+    }
+    if (!appUser || appUser.active === false) return { ok: false, role: null, error: 'User is not registered or is inactive' };
+    return { ok: true, role: appUser.role || 'viewer', email: user.email || appUser.email, userId: user.id };
+  } catch (error) {
+    console.error('Authentication verification failed:', error && error.name ? error.name : 'Error');
+    return { ok: false, role: null, error: 'Authentication verification failed' };
+  }
 }
 
 export function readBody(req) {
