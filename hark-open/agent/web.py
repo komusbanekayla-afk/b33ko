@@ -140,8 +140,8 @@ def make_handler(backend):
                 return self._send(200, {"tasks": backend.tasks.list()})
             if parsed.path.startswith("/api/tasks/"):
                 parts = parsed.path.strip("/").split("/")
-                if len(parts) == 2:
-                    task = backend.tasks.get(parts[1])
+                if len(parts) == 3:
+                    task = backend.tasks.get(parts[2])
                     if not task: return self._send(404, {"error": "task not found"})
                     return self._send(200, {"task": task, "events": backend.tasks.events(parts[1])})
                 return self._send(404, {"error": "task route not found"})
