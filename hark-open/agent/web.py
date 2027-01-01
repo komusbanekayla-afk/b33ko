@@ -37,6 +37,7 @@ class Backend:
         self.origin = os.getenv("HARK_CORS_ORIGIN", "")
         from .orchestration import TaskStore
         self.tasks = TaskStore()
+        self.tasks.recover_interrupted()
 
     # -- approval helpers used by tests and UI --
     def request_approval(self, tool, args, by="api"):
