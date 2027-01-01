@@ -22,51 +22,118 @@ class EgressDenied(RuntimeError):
     pass
 
 
-def _validate_url(url, allowed_hosts, allow_http_loopback=False):
+def _resolve_addresses(host, resolver=None):
+    import ipaddress
+    import socket
+
+    try:
+        address = ipaddress.ip_address(host)
+        addresses = [address]
+    except ValueError:
+        resolve = resolver or socket.getaddrinfo
+        try:
+            records = resolve(host, None, type=socket.SOCK_STREAM)
+        except OSError as exc:
+            raise EgressDenied("egress_denied: destination DNS resolution failed") from exc
+        addresses = []
+        for record in records:
+            try:
+                addresses.append(ipaddress.ip_address(record[4][0].split("%", 1)[0]))
+            except (IndexError, ValueError) as exc:
+                raise EgressDenied("egress_denied: invalid DNS address") from exc
+    if not addresses or any(not address.is_global for address in addresses):
+        raise EgressDenied("egress_denied: DNS resolved to loopback, link-local, private or reserved address")
+    return list(dict.fromkeys(str(address) for address in addresses))
+
+
+def _validate_url(url, allowed_hosts, allow_http_loopback=False, resolver=None):
+    import ipaddress
+
     parsed = urlparse(str(url))
     host = (parsed.hostname or "").lower().rstrip(".")
-    if parsed.scheme != "https" and not (allow_http_loopback and parsed.scheme == "http" and host in ("127.0.0.1", "::1")):
+    local_test = allow_http_loopback and parsed.scheme == "http" and host in ("127.0.0.1", "::1")
+    if parsed.scheme != "https" and not local_test:
         raise EgressDenied("egress_denied: only HTTPS destinations are allowed")
     if not host or parsed.username or parsed.password:
         raise EgressDenied("egress_denied: invalid destination")
-    if host in ("localhost",) or host.endswith(".localhost"):
+    if host == "localhost" or host.endswith(".localhost"):
         raise EgressDenied("egress_denied: loopback destination refused")
-    if not (allow_http_loopback and host in ("127.0.0.1", "::1")):
-        import ipaddress
-        try:
-            address = ipaddress.ip_address(host)
-        except ValueError:
-            address = None
-        if address and (not address.is_global):
-            raise EgressDenied("egress_denied: non-public IP refused")
-        if host not in allowed_hosts:
-            raise EgressDenied("egress_denied: destination is not allow-listed")
+    if local_test:
+        return parsed
+    if host not in allowed_hosts:
+        raise EgressDenied("egress_denied: destination is not allow-listed")
+    _resolve_addresses(host, resolver)
     return parsed
 
 
 def _fetch_page(url, allowed_hosts, timeout=8, allow_http_loopback=False):
-    import urllib.request
-    from urllib.error import URLError
+    import http.client
+    import ipaddress
+    import socket
+    import ssl
+    from urllib.parse import urljoin
 
-    class GuardedRedirect(urllib.request.HTTPRedirectHandler):
-        def redirect_request(self, req, fp, code, msg, headers, newurl):
-            _validate_url(newurl, allowed_hosts, allow_http_loopback)
-            return super().redirect_request(req, fp, code, msg, headers, newurl)
+    current = url
+    for _ in range(6):
+        parsed = _validate_url(current, allowed_hosts, allow_http_loopback)
+        host = parsed.hostname
+        port = parsed.port or (443 if parsed.scheme == "https" else 80)
+        local_test = allow_http_loopback and parsed.scheme == "http" and host in ("127.0.0.1", "::1")
+        pinned = [host] if local_test else _resolve_addresses(host)
 
-    _validate_url(url, allowed_hosts, allow_http_loopback)
-    opener = urllib.request.build_opener(GuardedRedirect())
-    request = urllib.request.Request(url, headers={"User-Agent": "B33KO-BrowserWorker/1.0", "Accept": "text/html,text/plain"})
-    try:
-        with opener.open(request, timeout=timeout) as response:
+        class PinnedHTTPConnection(http.client.HTTPConnection):
+            def connect(self):
+                last_error = None
+                for address in pinned:
+                    try:
+                        self.sock = socket.create_connection((address, port), self.timeout)
+                        return
+                    except OSError as exc:
+                        last_error = exc
+                raise last_error or OSError("no resolved destination")
+
+        class PinnedHTTPSConnection(http.client.HTTPSConnection):
+            def connect(self):
+                last_error = None
+                for address in pinned:
+                    raw = None
+                    try:
+                        raw = socket.create_connection((address, port), self.timeout)
+                        self.sock = self._context.wrap_socket(raw, server_hostname=host)
+                        return
+                    except OSError as exc:
+                        last_error = exc
+                        if raw:
+                            raw.close()
+                raise last_error or OSError("no resolved destination")
+
+        if parsed.scheme == "https":
+            conn = PinnedHTTPSConnection(host, port, timeout=timeout, context=ssl.create_default_context())
+        else:
+            conn = PinnedHTTPConnection(host, port, timeout=timeout)
+        path = parsed.path or "/"
+        if parsed.query:
+            path += "?" + parsed.query
+        try:
+            conn.request("GET", path, headers={"Host": host, "User-Agent": "B33KO-BrowserWorker/1.0", "Accept": "text/html,text/plain"})
+            response = conn.getresponse()
+            if response.status in (301, 302, 303, 307, 308):
+                location = response.getheader("Location")
+                response.read()
+                if not location:
+                    raise EgressDenied("egress_denied: redirect missing destination")
+                current = urljoin(current, location)
+                continue
             raw = response.read(1_000_001)
             if len(raw) > 1_000_000:
                 raise ValueError("page exceeds 1 MB response limit")
             charset = response.headers.get_content_charset() or "utf-8"
-            return {"url": response.geturl(), "status": response.status,
-                    "content_type": response.headers.get("Content-Type", ""),
+            return {"url": current, "status": response.status,
+                    "content_type": response.getheader("Content-Type", ""),
                     "body": raw.decode(charset, errors="replace")[:20000]}
-    except URLError as exc:
-        raise RuntimeError("page fetch failed: " + type(exc).__name__) from exc
+        finally:
+            conn.close()
+    raise EgressDenied("egress_denied: too many redirects")
 
 
 class BrowserJobStore:

@@ -127,6 +127,27 @@ class BrowserWorkerTests(unittest.TestCase):
             self.worker.store.submit(self.url, memory_bytes=1024)
 
 
+
+    def test_hostname_resolving_to_private_address_is_refused(self):
+        import socket
+        private = (socket.AF_INET, socket.SOCK_STREAM, 6, "", ("10.20.30.40", 0))
+        with self.assertRaisesRegex(EgressDenied, "DNS resolved"):
+            _validate_url(
+                "https://allowed.example/",
+                {"allowed.example"},
+                resolver=lambda *args, **kwargs: [private],
+            )
+
+    def test_hostname_resolving_to_public_address_passes(self):
+        import socket
+        public = (socket.AF_INET, socket.SOCK_STREAM, 6, "", ("93.184.216.34", 0))
+        parsed = _validate_url(
+            "https://allowed.example/",
+            {"allowed.example"},
+            resolver=lambda *args, **kwargs: [public],
+        )
+        self.assertEqual(parsed.hostname, "allowed.example")
+
     def test_memory_limit_is_enforced_by_worker_process(self):
         import subprocess
         import sys
