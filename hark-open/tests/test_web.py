@@ -177,5 +177,58 @@ class MiniAppEndpointsTest(WebCase):
         self.assertTrue(body["ok"])
 
 
+class TelegramBridgeTest(WebCase):
+    def setUp(self):
+        os.environ["HARK_TELEGRAM_SHARED_SECRET"] = "telegram-test-secret"
+
+    def tearDown(self):
+        os.environ.pop("HARK_TELEGRAM_SHARED_SECRET", None)
+        super().tearDown()
+
+    def test_bridge_rejects_missing_or_invalid_secret(self):
+        self.start()
+        payload = {"message": "hello", "project": "telegram-123", "chat_id": "123"}
+        code, _, _ = self.req("/internal/telegram/chat", method="POST", body=payload)
+        self.assertEqual(code, 401)
+        code, _, _ = self.req("/internal/telegram/chat", method="POST", body=payload,
+                              headers={"X-B33KO-Telegram-Secret": "wrong"})
+        self.assertEqual(code, 401)
+
+    def test_bridge_persists_and_rehydrates_conversation(self):
+        from unittest.mock import patch
+
+        self.start()
+        seen = {}
+
+        class FakeAgent:
+            def __init__(self, memory=None, plugins=None):
+                self.history = []
+
+            def run(self, message):
+                seen["history"] = list(self.history)
+                return "reply: " + message
+
+        headers = {"X-B33KO-Telegram-Secret": "telegram-test-secret"}
+        payload = {"message": "first message", "project": "telegram-123", "chat_id": "123"}
+        with patch("agent.core.Agent", FakeAgent):
+            code, body, _ = self.req("/internal/telegram/chat", method="POST",
+                                     body=payload, headers=headers)
+            self.assertEqual(code, 200)
+            self.assertEqual(body["reply"], "reply: first message")
+            payload["message"] = "second message"
+            code, body, _ = self.req("/internal/telegram/chat", method="POST",
+                                     body=payload, headers=headers)
+
+        self.assertEqual(code, 200)
+        self.assertEqual(body["reply"], "reply: second message")
+        self.assertEqual(seen["history"], [
+            {"role": "user", "content": "first message"},
+            {"role": "assistant", "content": "reply: first message"},
+        ])
+        saved = self.backend.memory.project_messages("telegram-123", 10)
+        self.assertEqual([row["role"] for row in saved],
+                         ["user", "assistant", "user", "assistant"])
+
+
 if __name__ == "__main__":
     unittest.main()
