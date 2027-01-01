@@ -287,6 +287,7 @@ class BrowserWorkerAPIIntegrationTest(WebCase):
         super().tearDown()
 
     def test_submit_poll_retrieve_and_cancel_via_http_api(self):
+        self.start()
         headers = {"Authorization": "Bearer t-secret"}
         base = "http://127.0.0.1:%s" % self.origin.server_address[1]
 
