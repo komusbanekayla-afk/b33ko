@@ -5,6 +5,7 @@ on:
     branches: [main, master]
   pull_request:
     branches: [main, master]
+  workflow_dispatch:
 
 env:
   NODE_VERSION: '20'
@@ -62,11 +63,27 @@ jobs:
           echo "GET /: HTTP 200; GET /api/tasks unauthenticated: HTTP $status (expected 401)"
 
   deploy-production:
-    if: github.event_name == 'push' && github.ref == 'refs/heads/master'
+    if: |
+      (github.event_name == 'push' && github.ref == 'refs/heads/master') ||
+      (github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/feat/unified-agent-gateway')
     needs: [frontend, python-agent]
     runs-on: ubuntu-latest
+    environment: production
     steps:
-      - name: Deploy to Vercel
+      - name: Preflight production deployment credentials
+        env:
+          VERCEL_TOKEN: ${{ secrets.VERCEL_TOKEN }}
+          VERCEL_ORG_ID: ${{ secrets.VERCEL_ORG_ID }}
+          VERCEL_PROJECT_ID: ${{ secrets.VERCEL_PROJECT_ID }}
+          RENDER_API_KEY: ${{ secrets.RENDER_API_KEY }}
+          RENDER_PRODUCTION_SERVICE_ID: ${{ secrets.RENDER_PRODUCTION_SERVICE_ID }}
+          PRODUCTION_URL: ${{ vars.PRODUCTION_URL }}
+        run: |
+          set -euo pipefail
+          for name in VERCEL_TOKEN VERCEL_ORG_ID VERCEL_PROJECT_ID RENDER_API_KEY RENDER_PRODUCTION_SERVICE_ID PRODUCTION_URL; do
+            if [ -z "${!name:-}" ]; then echo "Missing required production setting: $name"; exit 1; fi
+          done
+      - name: Deploy frontend and API to Vercel production
         uses: amondnet/vercel-action@v25
         with:
           vercel-token: ${{ secrets.VERCEL_TOKEN }}
@@ -75,6 +92,25 @@ jobs:
           vercel-args: '--prod'
         env:
           VERCEL_TOKEN: ${{ secrets.VERCEL_TOKEN }}
+      - name: Deploy Python backend to Render production
+        env:
+          RENDER_API_KEY: ${{ secrets.RENDER_API_KEY }}
+          RENDER_PRODUCTION_SERVICE_ID: ${{ secrets.RENDER_PRODUCTION_SERVICE_ID }}
+        run: |
+          set -euo pipefail
+          curl --fail --silent --show-error -X POST \
+            -H "Authorization: Bearer $RENDER_API_KEY" \
+            -H "Accept: application/json" \
+            "https://api.render.com/v1/services/$RENDER_PRODUCTION_SERVICE_ID/deploys"
+      - name: Verify production HTTP response
+        env:
+          PRODUCTION_URL: ${{ vars.PRODUCTION_URL }}
+        run: |
+          set -euo pipefail
+          echo "Production smoke check: $(date -u +%Y-%m-%dT%H:%M:%SZ)"
+          curl --fail --silent --show-error --retry 8 --retry-delay 5 --retry-connrefused --max-time 30 "$PRODUCTION_URL/" -o /tmp/b33ko-production.html
+          grep -q "b33ko" /tmp/b33ko-production.html
+          echo "Production root returned HTTP 200"
 
   mobile-build:
     runs-on: ubuntu-latest
