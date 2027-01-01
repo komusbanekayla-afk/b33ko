@@ -146,6 +146,35 @@ def make_handler(backend):
 
         def do_POST(self):
             parsed = urllib.parse.urlparse(self.path)
+            if parsed.path == "/internal/telegram/chat":
+                import hmac
+                expected = os.getenv("HARK_TELEGRAM_SHARED_SECRET", "")
+                supplied = self.headers.get("X-B33KO-Telegram-Secret", "")
+                if not expected or not supplied or not hmac.compare_digest(supplied, expected):
+                    return self._send(401, {"error": "unauthorized"})
+                body = self._read_json()
+                msg = body.get("message")
+                project = str(body.get("project", ""))[:80]
+                chat_id = str(body.get("chat_id", ""))[:64]
+                if not isinstance(msg, str) or not msg.strip() or not project.startswith("telegram-") or not chat_id:
+                    return self._send(400, {"error": "message, telegram project and chat_id required"})
+                from .core import Agent
+                backend.memory.project_get_or_create(project)
+                agent = Agent(memory=backend.memory, plugins=backend.plugins)
+                history = backend.memory.project_messages(project, 40)
+                agent.history = [
+                    {"role": row["role"], "content": row["content"]}
+                    for row in history
+                    if row.get("role") in ("user", "assistant") and row.get("content")
+                ][-40:]
+                try:
+                    reply = agent.run(msg.strip()[:20000])
+                except Exception as exc:
+                    print("telegram agent error:", type(exc).__name__)
+                    return self._send(503, {"error": "agent temporarily unavailable"})
+                backend.memory.project_add_message(project, "user", msg.strip()[:20000])
+                backend.memory.project_add_message(project, "assistant", reply)
+                return self._send(200, {"reply": reply, "project": project})
             if not parsed.path.startswith("/api/"):
                 return self._send(404, {"error": "not found"})
             if not self._auth():
