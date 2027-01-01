@@ -38,6 +38,22 @@ jobs:
 
   python-agent:
     runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_DB: b33ko_test
+          POSTGRES_USER: b33ko
+          POSTGRES_PASSWORD: b33ko_ci_password
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U b33ko -d b33ko_test"
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 5
+    env:
+      DATABASE_URL: postgresql://b33ko:b33ko_ci_password@localhost:5432/b33ko_test
     defaults:
       run:
         working-directory: hark-open
