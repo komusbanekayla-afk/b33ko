@@ -74,6 +74,45 @@ class OrchestrationTests(unittest.TestCase):
         self.assertTrue(all(e["trace_id"] == task["trace_id"] for e in events))
         self.assertEqual([e["event"] for e in events], ["queued","running","succeeded"])
 
+    def test_mid_flight_cancellation_uses_synchronization_events(self):
+        import threading
+        from agent.orchestration import TaskCancelled
+
+        entered = threading.Event()
+        release = threading.Event()
+
+        class BlockingAgent:
+            def run(self, prompt, cancel_check=None):
+                entered.set()
+                if not release.wait(timeout=5):
+                    raise AssertionError("test did not release blocked agent")
+                if cancel_check and cancel_check():
+                    raise TaskCancelled("cancelled during execution")
+                return "unexpected success"
+
+        task, _ = self.store.create(
+            "engineering", "Cooperative cancel",
+            {"message": "wait for cancellation"}, "owner"
+        )
+        result = {}
+        runner = threading.Thread(
+            target=lambda: result.setdefault(
+                "task",
+                self.store.run_once(lambda _: BlockingAgent(), task["id"])
+            )
+        )
+        runner.start()
+        self.assertTrue(entered.wait(timeout=5), "agent did not enter run()")
+        requested = self.store.cancel(task["id"], "test")
+        self.assertTrue(requested["cancel_requested"])
+        release.set()
+        runner.join(timeout=5)
+        self.assertFalse(runner.is_alive(), "runner did not finish after release")
+        self.assertEqual(result["task"]["status"], "cancelled")
+        self.assertEqual(self.store.get(task["id"])["status"], "cancelled")
+        event_names = [event["event"] for event in self.store.events(task["id"])]
+        self.assertIn("cancellation_requested", event_names)
+
 
 if __name__ == "__main__":
     unittest.main()
