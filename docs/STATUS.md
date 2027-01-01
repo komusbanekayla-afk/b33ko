@@ -1,69 +1,57 @@
 # B33KO delivery status
 
 Branch: feat/unified-agent-gateway
-Reconciled HEAD at this update: e2b29fe4be4518c265bccb52d2f8ebb5e5e154f6
-No merge to master or production deployment performed.
+HEAD before this status update: 2f42216dd3bd2ce648d85aaa762d6a366f7e08cb
+No merge to master and no production deployment.
 
-## CI and tests
+## Real process restart
 
-| Deliverable | Commit on branch | Evidence | State |
+| Item | Commit | Evidence | State |
 |---|---|---|---|
-| Mid-flight cancellation using synchronization events | 38de4dacf92f3bb860f4efb23201f8048b2c6885 | Run #50, 53183543359, Python/frontend/mobile passed | Passed |
-| Task route matrix | 704f74c5a57cc51d7002b614cb59146474302756 | Run #51, 53183567784, Python/frontend/mobile passed | Passed |
-| Unauthenticated task API | 063c88ed34745f70ff9f69a103ee861341d3c1a7 | Run #52, 53183590200, Python/frontend/mobile passed | Passed |
-| Teams UI task API contract fix | 1d13bf999c917a0fc09cab166cda94cf7979cdd0 | Run #54, 53183800102, Python/frontend/mobile passed | Passed |
-| Teams API-level submission/execution/status integration test | 8e7cebf7c6f76d4dc5d6a651d0965c77f674d2ec | Run #56, 53183877301, Python/frontend/mobile passed | Passed; API-level, not browser |
-| Restart/cancellation demonstration harness | e2b29fe4be4518c265bccb52d2f8ebb5e5e154f6 | Run #57, 53183912473, Python/frontend/mobile passed | Passed as an in-process listener restart simulation, not an OS process restart |
+| Recover interrupted running tasks from SQLite | bdc9aff96c130ecfb434807762b0d95d2c03fb8f | Run #60, 53184335972, all jobs passed | Passed |
+| SIGKILL subprocess restart test | 57ed9096f472f9b263bd3ea408bcd01b50bc8bdc | Run #61, 53184359810, Python/frontend/mobile passed | Passed; test kills worker subprocess and restarts a second process using same SQLite file |
+| Backend startup recovery | 52b529bb63c90bd080d4383407808dbf27495618 | Run #64, 53184478721, all jobs passed | Passed |
+| Preserve cancellation flag during interrupted-worker recovery | 2f42216dd3bd2ce648d85aaa762d6a366f7e08cb | No CI run observed for this exact SHA | Present in branch, not yet CI-certified |
 
-Run #52 Python job: success. The three-test gate is certified green on 063c88ed34745f70ff9f69a103ee861341d3c1a7.
+The restart test proves a running task remains in SQLite after SIGKILL and is recovered by a new process, which resumes it to succeeded. The test uses a deterministic fake agent inside subprocesses; it does not require a model provider or external service. Cancellation-on-recovery handling is implemented, but the latest change still needs CI.
 
-## Teams integration findings
+## Secrets vault
 
-The Teams page originally called /api/orchestration, which is not implemented by the Hark backend. It now calls:
-- GET /api/tasks
-- POST /api/tasks
-- POST /api/tasks/{id}/run
-- POST /api/tasks/{id}/cancel
-
-The API-level test submits a task, confirms it appears in the list, executes it with a labelled mock Agent, and reads back the succeeded result and trace events. No browser harness exists, so this is not labelled a browser test.
-
-## Demo and provider status
-
-A restart/cancellation harness is present in test_orchestration_api.py at commit e2b29fe4be4518c265bccb52d2f8ebb5e5e154f6. It shuts down and recreates the HTTP listener while a mocked agent request is in flight, cancels through the replacement listener, and verifies the cancelled final state and trace-linked events. This is an in-process listener restart simulation, not a genuine operating-system process restart. A true process-restart demo remains outstanding.
-
-The test uses a MOCK Agent response. Genuine model execution is blocked until a reachable provider is configured:
-- LLM_PROVIDER
-- LLM_MODEL
-- For Groq: GROQ_API_KEY (and optional GROQ_BASE_URL)
-- For OpenRouter: OPENROUTER_API_KEY (and optional OPENROUTER_BASE_URL)
-- For a compatible provider: LLM_BASE_URL and LLM_API_KEY as required by that provider
-- Ollama requires a reachable LLM_BASE_URL; localhost inside a cloud container is not the user's local machine.
-
-## Remaining work
-
-| Deliverable | Last relevant branch commit | State | What's needed |
+| Piece | Commit | Evidence | State |
 |---|---|---|---|
-| True process-restart end-to-end demo | e2b29fe4be4518c265bccb52d2f8ebb5e5e154f6 | Not complete | Subprocess-based restart test and durable recovery semantics |
-| Secrets vault | e2b29fe4be4518c265bccb52d2f8ebb5e5e154f6 | Not started | Implement encrypted local adapter, scoping, audit, tests |
-| Durable notifications | e2b29fe4be4518c265bccb52d2f8ebb5e5e154f6 | Not started | Implement deduplicated queue and prove dashboard delivery |
-| Browser worker | e2b29fe4be4518c265bccb52d2f8ebb5e5e154f6 | Not started | Implement sandbox, resource/egress policy and refusal test |
-| Telegram access hardening | e2b29fe4be4518c265bccb52d2f8ebb5e5e154f6 | Not started | Allow-list, role checks, rate limiting, audit and tests |
-| Premium UI/accessibility | e2b29fe4be4518c265bccb52d2f8ebb5e5e154f6 | Not started | Axe checks and mobile breakpoint evidence |
-| Google OAuth scaffolding | e2b29fe4be4518c265bccb52d2f8ebb5e5e154f6 | Partial existing sign-in endpoint; full OAuth scaffolding not verified | Fake issuer, scopes, refresh/revocation, per-user isolation |
-| OSINT workspace | e2b29fe4be4518c265bccb52d2f8ebb5e5e154f6 | Not started | Public-source connectors, provenance and ethical/legal guardrails |
-| Learning/self-development engine | e2b29fe4be4518c265bccb52d2f8ebb5e5e154f6 | Not started | Guardrails, approvals, rollback and deterministic scenario |
-| Staging | e2b29fe4be4518c265bccb52d2f8ebb5e5e154f6 | Not verified | Staging Vercel/Render access and staging environment configuration |
+| AES-256-GCM encrypted local adapter; agent-scoped key; audit table and KMS-swappable encryption provider contract | 05d66212df5f1c03c642aec30d58c69cde63415c | Run #62, 53184441268, all jobs passed | Passed |
+| Commit denied retrieval audit before returning not-found | 1ea522d8159884a2d32875cd860a90b33bf14aa9 | Run #63, 53184441268 is not this SHA; no separate run found | Present in branch; test outcome not separately certified |
+| Automatic interrupted-task recovery on backend start | 52b529bb63c90bd080d4383407808dbf27495618 | Run #64, 53184478721, all jobs passed | Passed |
+| Cryptography dependency | 7b28d6481b43a6b6670b2d448d4cb8ad6973b782 | Run #65, 53184514337, all jobs passed | Passed |
+| Vault encryption, isolation and retrieval audit tests | e70a96967f058c6f4d3da5e8cface42232f02948 | Run #66, 53184738778, all jobs passed | Passed |
+| Swappable key-management adapter interface | 2cdd8c22e6db560fdc31cbb6c633aa274ee6870f | Run #67, 53184765208, all jobs passed | Passed |
+
+Vault test coverage includes ciphertext-at-rest not containing plaintext, per-agent isolation, success and denied retrieval audit records, associated-data scope protection and invalid key length. Local key material is supplied through B33KO_VAULT_KEY as URL-safe base64 encoding of 32 bytes. No cloud KMS dependency.
+
+## Remaining Phase 4
+
+| Deliverable | State | What's needed |
+|---|---|---|
+| Durable notifications | Not started | Deduplicated durable queue, dashboard delivery test; Telegram adapter wired but blocked pending bot token |
+| Browser worker | Not started | Sandboxed worker, resource limits, egress policy and refused-egress test |
+| Telegram hardening | Not started | Allow-list, roles, rate limits and audit, each tested |
+| Premium UI/accessibility | Not started | axe checks and mobile breakpoint evidence |
+| Google OAuth scaffolding | Not started | Fake issuer, scopes, redirect/refresh/revocation and per-user isolation |
+| OSINT workspace | Not started | Public-source connectors, provenance and safety guardrails |
+| Learning engine | Not started | Guardrails, approvals, rollback and deterministic scenario |
+
+Real model execution remains blocked until a provider is configured:
+- LLM_PROVIDER and LLM_MODEL
+- GROQ_API_KEY (optional GROQ_BASE_URL), or
+- OPENROUTER_API_KEY (optional OPENROUTER_BASE_URL), or
+- LLM_BASE_URL and LLM_API_KEY for a compatible provider.
+Ollama in a cloud container needs a reachable LLM_BASE_URL; container localhost is not the user's machine.
 
 ## Deployment and safety
 
-- Feature branch only. No merge to master.
+- Feature branch only; no merge to master.
 - No production deployment.
-- Staging not yet attempted or verified.
-- SQLite orchestration is single-node. Multi-replica deployment requires a shared transactional database or single persistent worker.
-- Telegram delivery requires a bot token and webhook configuration.
-- Real Google OAuth requires client credentials and registered redirect URIs.
-- The restart harness does not prove recovery after an actual process kill.
-
-## Next gate
-
-Run #57 is green. Next implement a genuine subprocess/process-restart recovery demo and verify it before starting the secrets vault, the first Phase 4 deliverable.
+- Staging not verified.
+- SQLite remains single-node; multi-replica operation requires shared transactional storage or a single persistent worker.
+- Telegram delivery requires bot token and webhook configuration.
+- Google real-provider OAuth requires client credentials and registered redirect URIs.
