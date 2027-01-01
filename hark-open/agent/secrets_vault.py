@@ -49,6 +49,18 @@ class LocalAESGCMProvider(EncryptionProvider):
         return self._aead.decrypt(ciphertext[:12], ciphertext[12:], associated_data)
 
 
+class LocalKeyManagementAdapter:
+    """Local key-provider contract; implementations may later wrap a KMS or HSM."""
+
+    def __init__(self, encryption: EncryptionProvider):
+        if not isinstance(encryption, EncryptionProvider):
+            raise TypeError("encryption must implement EncryptionProvider")
+        self._encryption = encryption
+
+    def encryption_provider(self) -> EncryptionProvider:
+        return self._encryption
+
+
 class SecretVault:
     """Local SQLite adapter; callers must always specify an agent scope."""
 
