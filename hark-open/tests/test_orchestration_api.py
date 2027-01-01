@@ -105,6 +105,35 @@ class OrchestrationApiTests(unittest.TestCase):
         }, authenticated=False)
         self.assertEqual(code, 401)
 
+    def test_teams_task_submission_execution_and_status_api_integration(self):
+        # API-level integration for the Teams UI contract; no browser harness is configured.
+        code, created = self.request("POST", "/api/tasks", {
+            "department": "engineering",
+            "title": "Teams integration",
+            "payload": {"message": "verify Teams task reaches agent"},
+            "idempotency_key": "teams-api-integration"
+        })
+        self.assertEqual(code, 201)
+        task_id = created["task"]["id"]
+        self.assertEqual(created["task"]["status"], "queued")
+
+        code, listing = self.request("GET", "/api/tasks")
+        self.assertEqual(code, 200)
+        self.assertTrue(any(task["id"] == task_id for task in listing["tasks"]))
+
+        with patch("agent.core.Agent") as agent_class:
+            agent_class.return_value.run.return_value = "Teams integration result"
+            code, executed = self.request("POST", "/api/tasks/" + task_id + "/run", {})
+        self.assertEqual(code, 200)
+        self.assertEqual(executed["task"]["status"], "succeeded")
+
+        code, detail = self.request("GET", "/api/tasks/" + task_id)
+        self.assertEqual(code, 200)
+        self.assertEqual(detail["task"]["result"]["reply"], "Teams integration result")
+        self.assertTrue(detail["events"])
+        self.assertTrue(all(event["trace_id"] == detail["task"]["trace_id"]
+                            for event in detail["events"]))
+
 
 if __name__ == "__main__":
     unittest.main()
