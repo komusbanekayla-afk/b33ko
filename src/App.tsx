@@ -21,6 +21,7 @@ import Settings from './pages/Settings';
 import Backups from './pages/Backups';
 import Docs from './pages/Docs';
 import Verification from './pages/Verification';
+import Teams from './pages/Teams';
 import { useEffect, useState } from 'react';
 import { api } from './lib/api';
 import { Spinner } from './components/ui';
@@ -65,6 +66,7 @@ function Boot() {
       <Route path="/login" element={<Login />} />
       <Route path="/" element={<Shell><Overview /></Shell>} />
       <Route path="/agents" element={<Shell><Agents /></Shell>} />
+      <Route path="/teams" element={<Shell><Teams /></Shell>} />
       <Route path="/agents/:id" element={<Shell><AgentDetail /></Shell>} />
       <Route path="/tasks" element={<Shell><Tasks /></Shell>} />
       <Route path="/queue" element={<Shell><Queue /></Shell>} />
