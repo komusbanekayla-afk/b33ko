@@ -31,13 +31,18 @@ class JobStore:
                 if r:
                     return r["id"]  # idempotent replay: same job
         with self.m._lock:
-            cur = self.m.conn.execute(
-                "INSERT INTO jobs(kind, payload, status, run_after, created, priority,"
-                " idempotency_key) VALUES(?,?,?,?,?,?,?)",
-                (kind, json.dumps(payload), "queued", run_after or time.time(), time.time(),
-                 int(priority), idempotency_key))
+            sql = ("INSERT INTO jobs(kind, payload, status, run_after, created, priority,"
+                   " idempotency_key) VALUES(?,?,?,?,?,?,?)")
+            params = (kind, json.dumps(payload), "queued", run_after or time.time(),
+                      time.time(), int(priority), idempotency_key)
+            if self.m.backend.dialect == "postgres":
+                cur = self.m.conn.execute(sql + " RETURNING id", params)
+                job_id = cur.fetchone()["id"]
+            else:
+                cur = self.m.conn.execute(sql, params)
+                job_id = cur.lastrowid
             self.m.conn.commit()
-            return cur.lastrowid
+            return job_id
 
     def due(self, now=None, limit=20):
         now = now or time.time()
