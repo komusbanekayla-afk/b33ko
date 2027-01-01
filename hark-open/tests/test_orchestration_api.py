@@ -64,6 +64,34 @@ class OrchestrationApiTests(unittest.TestCase):
         self.assertFalse(second["created"])
         self.assertEqual(first["task"]["id"],second["task"]["id"])
 
+    def test_task_route_matrix_valid_and_malformed_paths(self):
+        code, listing = self.request("GET", "/api/tasks")
+        self.assertEqual(code, 200)
+        self.assertIn("tasks", listing)
+
+        code, created = self.request("POST", "/api/tasks", {
+            "department": "qa",
+            "title": "Route matrix",
+            "payload": {"message": "exercise run route"}
+        })
+        self.assertEqual(code, 201)
+        task_id = created["task"]["id"]
+
+        code, detail = self.request("GET", "/api/tasks/" + task_id)
+        self.assertEqual(code, 200)
+        self.assertEqual(detail["task"]["id"], task_id)
+
+        with patch("agent.core.Agent") as agent_class:
+            agent_class.return_value.run.return_value = "route matrix passed"
+            code, ran = self.request("POST", "/api/tasks/" + task_id + "/run", {})
+        self.assertEqual(code, 200)
+        self.assertEqual(ran["task"]["status"], "succeeded")
+
+        code, _ = self.request("GET", "/api/tasks/" + task_id + "/extra")
+        self.assertEqual(code, 404)
+        code, _ = self.request("POST", "/api/tasks/" + task_id + "/cancel/extra", {})
+        self.assertEqual(code, 405)
+
 
 if __name__ == "__main__":
     unittest.main()
