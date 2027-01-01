@@ -3,39 +3,40 @@ import { api, errMsg } from '../lib/api';
 import { ErrorBox, Spinner, ModePill, Toasts, useToasts, btnPrimary, btnSecondary } from '../components/ui';
 import { useAuth } from '../contexts/AuthContext';
 
-type Agent = { id:number; name:string; kind:string; provider:string; model:string|null; status:string; heartbeat_at:string|null };
-const TEAMS = [
- {name:'Executive Office',kind:'executive',purpose:'Coordinate priorities, delegate work and report progress.',roles:['Chief of Staff','Strategy Lead','Programme Manager']},
- {name:'Engineering & Platform',kind:'engineering',purpose:'Build and maintain the application, APIs and infrastructure.',roles:['Platform Engineer','Backend Engineer','Frontend Engineer','DevOps Engineer']},
- {name:'AI & Research',kind:'research',purpose:'Evaluate models, tools, agent frameworks and knowledge quality.',roles:['AI Researcher','Model Evaluator','Knowledge Engineer']},
- {name:'Quality & Release',kind:'qa',purpose:'Verify features, run regression tests and validate releases.',roles:['QA Engineer','Test Automation','Release Manager']},
- {name:'Security Operations',kind:'security',purpose:'Defensive monitoring, application security and incident triage.',roles:['SOC Analyst','AppSec Engineer','Incident Responder']},
- {name:'OSINT & Intelligence',kind:'osint',purpose:'Lawful public-source research, evidence validation and reporting.',roles:['Research Analyst','Threat Intelligence Analyst']},
- {name:'Business Operations',kind:'operations',purpose:'Documentation, customer operations and communications.',roles:['Operations Lead','Support Specialist','Documentation Lead']},
+type Agent={id:number;name:string;kind:string;provider:string;model:string|null;status:string;heartbeat_at:string|null};
+type Task={id:string;department:string;title:string;status:string;attempts:number;trace_id:string;result?:{reply?:string};error?:string;created_at:number};
+type Team={name:string;kind:string;purpose:string;roles:string[]};
+const TEAMS:Team[]=[
+{name:'Executive Office',kind:'executive',purpose:'Coordinate priorities and delegate work.',roles:['Chief of Staff','Strategy Lead','Programme Manager']},
+{name:'Engineering & Platform',kind:'engineering',purpose:'Build and maintain B33KO.',roles:['Platform Engineer','Backend Engineer','Frontend Engineer','DevOps Engineer']},
+{name:'AI & Research',kind:'research',purpose:'Evaluate models and improve knowledge quality.',roles:['AI Researcher','Model Evaluator','Knowledge Engineer']},
+{name:'Quality & Release',kind:'qa',purpose:'Verify changes and releases.',roles:['QA Engineer','Test Automation','Release Manager']},
+{name:'Security Operations',kind:'security',purpose:'Defensive monitoring and incident triage.',roles:['SOC Analyst','AppSec Engineer','Incident Responder']},
+{name:'OSINT & Intelligence',kind:'osint',purpose:'Lawful public-source research and evidence validation.',roles:['Research Analyst','Threat Intelligence Analyst']},
+{name:'Business Operations',kind:'operations',purpose:'Documentation, communications and support.',roles:['Operations Lead','Support Specialist','Documentation Lead']}
 ];
 export default function Teams(){
- const [agents,setAgents]=useState<Agent[]>([]); const [loading,setLoading]=useState(true); const [error,setError]=useState('');
- const [busy,setBusy]=useState(''); const {role}=useAuth(); const {toasts,notify}=useToasts();
- const canWrite=role==='admin'||role==='operator';
- const load=async()=>{try{setError('');setAgents(await api<Agent[]>('/api/agents'));}catch(e){setError(errMsg(e));}finally{setLoading(false);}};
- useEffect(()=>{void load();},[]);
- const provision=async(team:typeof TEAMS[number],roleName:string)=>{
-  const key=team.kind+':'+roleName;
-  setBusy(key);
-  try{await api('/api/agents',{method:'POST',body:{name:roleName,kind:team.kind,provider:'unassigned',model:null,config:{team:team.name,team_role:roleName,provisioned_from:'teams_workspace'}}});notify('ok',roleName+' added to '+team.name+'.');await load();}
-  catch(e){notify('err',errMsg(e));}finally{setBusy('');}
- };
- if(loading)return <Spinner label="Loading internal teams"/>;
+ const [agents,setAgents]=useState<Agent[]>([]),[tasks,setTasks]=useState<Task[]>([]);
+ const [loading,setLoading]=useState(true),[error,setError]=useState(''),[busy,setBusy]=useState('');
+ const [department,setDepartment]=useState('executive'),[title,setTitle]=useState(''),[message,setMessage]=useState('');
+ const {role}=useAuth(),{toasts,notify}=useToasts(),canWrite=role==='admin'||role==='operator';
+ const load=async()=>{try{setError('');const [a,t]=await Promise.all([api<Agent[]>('/api/agents'),api<{tasks:Task[]}>('/api/orchestration')]);setAgents(a);setTasks(t.tasks||[]);}catch(e){setError(errMsg(e));}finally{setLoading(false);}};
+ useEffect(()=>{void load();const timer=setInterval(()=>void load(),8000);return()=>clearInterval(timer);},[]);
+ const provision=async(team:Team,name:string)=>{setBusy(name);try{await api('/api/agents',{method:'POST',body:{name,kind:team.kind,provider:'unassigned',config:{team:team.name,team_role:name}}});notify('ok','Agent registry record created. Configure a provider before execution.');await load();}catch(e){notify('err',errMsg(e));}finally{setBusy('');}};
+ const submit=async(e:React.FormEvent)=>{e.preventDefault();setBusy('submit');try{await api('/api/orchestration',{method:'POST',body:{department,title,payload:{message},idempotency_key:crypto.randomUUID(),max_attempts:3}});setTitle('');setMessage('');notify('ok','Task durably queued.');await load();}catch(e){notify('err',errMsg(e));}finally{setBusy('');}};
+ const run=async(id:string)=>{setBusy(id);try{await api('/api/orchestration?id='+encodeURIComponent(id)+'&action=run',{method:'POST',body:{}});await load();}catch(e){notify('err',errMsg(e));}finally{setBusy('');}};
+ const cancel=async(id:string)=>{setBusy(id);try{await api('/api/orchestration?id='+encodeURIComponent(id)+'&action=cancel',{method:'POST',body:{}});await load();}catch(e){notify('err',errMsg(e));}finally{setBusy('');}};
+ if(loading)return <Spinner label="Loading teams and orchestration"/>;
  if(error)return <ErrorBox message={error} onRetry={load}/>;
  return <div>
-  <div className="flex flex-wrap items-end justify-between gap-3"><div><h1 className="page-title">Internal Teams</h1><p className="page-sub">A coordinated organisation using B33KO's real agent registry. Provision specialist agent seats and monitor their status.</p></div><button className={btnSecondary} onClick={()=>void load()}>Refresh teams</button></div>
-  <div className="mt-5 grid gap-4 md:grid-cols-2">
-   {TEAMS.map(team=>{const members=agents.filter(a=>a.kind===team.kind);return <section className="card" key={team.kind}>
-    <div className="flex items-start justify-between gap-3"><div><h2 className="text-lg font-extrabold">{team.name}</h2><p className="mt-1 text-sm text-[#57534e]">{team.purpose}</p></div><span className="rounded-full bg-stone-100 px-3 py-1 text-xs font-bold">{members.length} agents</span></div>
-    <div className="mt-4 divide-y divide-stone-200">{team.roles.map(r=>{const member=members.find(a=>a.name===r);return <div key={r} className="flex items-center justify-between gap-2 py-2.5"><div className="min-w-0"><p className="text-sm font-bold">{r}</p>{member?<p className="text-xs text-stone-500">{member.provider}{member.model?' / '+member.model:''}</p>:<p className="text-xs text-stone-500">Not provisioned</p>}</div>{member?<ModePill mode={member.status}/>:canWrite?<button className={btnSecondary} disabled={!!busy} onClick={()=>void provision(team,r)}>{busy===team.kind+':'+r?'Adding…':'Add agent'}</button>:<span className="text-xs text-stone-400">Admin required</span>}</div>})}</div>
-   </section>})}
-  </div>
-  <p className="mt-4 rounded-xl border border-amber-200 bg-amber-50 p-3 text-sm text-amber-950">Provisioning creates real agent registry records. A record is not proof that an agent is running: assign a configured model provider and verify its heartbeat before treating that team member as operational.</p>
-  <Toasts toasts={toasts}/>
+ <div className="flex flex-wrap items-end justify-between gap-3"><div><h1 className="page-title">Internal Teams</h1><p className="page-sub">Seven departments, shared agent registry and durable task execution.</p></div><button className={btnSecondary} onClick={()=>void load()}>Refresh</button></div>
+ <section className="card mt-5"><h2 className="text-lg font-extrabold">Delegate a task</h2><p className="mt-1 text-sm text-stone-500">Tasks are persisted by Hark's SQLite orchestration store. Run is a synchronous staging action; a background worker is not configured yet.</p>
+ <form onSubmit={submit} className="mt-3 grid gap-3"><label className="text-sm font-bold">Department<select className="mt-1 w-full rounded-xl border p-3" value={department} onChange={e=>setDepartment(e.target.value)}>{TEAMS.map(t=><option value={t.kind} key={t.kind}>{t.name}</option>)}</select></label>
+ <label className="text-sm font-bold">Task title<input className="mt-1 w-full rounded-xl border p-3" value={title} onChange={e=>setTitle(e.target.value)} maxLength={200} required/></label>
+ <label className="text-sm font-bold">Instructions<textarea className="mt-1 w-full rounded-xl border p-3" rows={3} value={message} onChange={e=>setMessage(e.target.value)} maxLength={12000} required/></label>
+ <div><button className={btnPrimary} disabled={!canWrite||!!busy}> {busy==='submit'?'Queueing…':'Submit task'}</button></div></form></section>
+ <section className="card mt-4"><h2 className="text-lg font-extrabold">Task execution</h2>{tasks.length===0?<p className="py-4 text-sm text-stone-500">No tasks submitted yet.</p>:<div className="divide-y">{tasks.map(t=><div key={t.id} className="py-3"><div className="flex flex-wrap items-center justify-between gap-2"><div><p className="font-bold">{t.title}</p><p className="text-xs text-stone-500">{t.department} · {t.attempts} attempts · trace {t.trace_id.slice(0,8)}</p></div><ModePill mode={t.status}/></div>{t.result?.reply&&<p className="mt-2 rounded-xl bg-stone-50 p-3 text-sm">{t.result.reply}</p>}{t.error&&<p className="mt-2 text-sm text-red-700">{t.error}</p>}<div className="mt-2 flex gap-2">{t.status==='queued'&&<button className={btnSecondary} disabled={!!busy} onClick={()=>void run(t.id)}>Run once</button>}{['queued','running'].includes(t.status)&&<button className={btnSecondary} disabled={!!busy} onClick={()=>void cancel(t.id)}>Cancel</button>}</div></div>)}</div>}</section>
+ <div className="mt-5 grid gap-4 md:grid-cols-2">{TEAMS.map(team=>{const members=agents.filter(a=>a.kind===team.kind);return <section className="card" key={team.kind}><div className="flex justify-between gap-2"><div><h2 className="text-lg font-extrabold">{team.name}</h2><p className="text-sm text-stone-500">{team.purpose}</p></div><span className="text-xs font-bold">{members.length} agents</span></div><div className="mt-3 divide-y">{team.roles.map(name=>{const m=members.find(a=>a.name===name);return <div className="flex items-center justify-between py-2" key={name}><div><p className="text-sm font-bold">{name}</p><p className="text-xs text-stone-500">{m?m.provider:'Not provisioned'}</p></div>{m?<ModePill mode={m.status}/>:canWrite?<button className={btnSecondary} disabled={!!busy} onClick={()=>void provision(team,name)}>{busy===name?'Adding…':'Add agent'}</button>:null}</div>})}</div></section>})}</div>
+ <p className="mt-4 rounded-xl border border-amber-200 bg-amber-50 p-3 text-sm text-amber-950">The task runner currently executes one task per request and uses a local SQLite database. Do not run multiple Render replicas against this store. Provider credentials and staging configuration are required for live model execution.</p><Toasts toasts={toasts}/>
  </div>;
 }
