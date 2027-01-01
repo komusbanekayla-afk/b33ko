@@ -31,11 +31,13 @@ class OrchestrationApiTests(unittest.TestCase):
         os.environ.pop("HARK_API_TOKEN", None)
         self.tmp.cleanup()
 
-    def request(self, method, path, body=None):
+    def request(self, method, path, body=None, authenticated=True):
+        headers = {"Content-Type": "application/json"}
+        if authenticated:
+            headers["Authorization"] = "Bearer orchestration-test-token"
         req = urllib.request.Request(self.base + path,
             data=json.dumps(body).encode() if body is not None else None,
-            headers={"Authorization":"Bearer orchestration-test-token",
-                     "Content-Type":"application/json"}, method=method)
+            headers=headers, method=method)
         try:
             with urllib.request.urlopen(req, timeout=5) as res:
                 return res.status, json.loads(res.read().decode())
@@ -91,6 +93,17 @@ class OrchestrationApiTests(unittest.TestCase):
         self.assertEqual(code, 404)
         code, _ = self.request("POST", "/api/tasks/" + task_id + "/cancel/extra", {})
         self.assertEqual(code, 405)
+
+    def test_unauthenticated_task_api_is_rejected(self):
+        code, _ = self.request("GET", "/api/tasks", authenticated=False)
+        self.assertEqual(code, 401)
+
+        code, _ = self.request("POST", "/api/tasks", {
+            "department": "qa",
+            "title": "Unauthenticated request",
+            "payload": {"message": "must be rejected"}
+        }, authenticated=False)
+        self.assertEqual(code, 401)
 
 
 if __name__ == "__main__":
