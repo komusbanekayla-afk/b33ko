@@ -267,14 +267,14 @@ def make_handler(backend):
                 return self._send(200 if not created else 201, {"task": task, "created": created})
             if parsed.path.startswith("/api/tasks/"):
                 parts = parsed.path.strip("/").split("/")
-                if len(parts) == 3 and parts[2] == "cancel" and self.command == "POST":
-                    task = backend.tasks.cancel(parts[1], "dashboard")
+                if len(parts) == 4 and parts[3] == "cancel" and self.command == "POST":
+                    task = backend.tasks.cancel(parts[2], "dashboard")
                     return self._send(404 if task is None else 200, {"task": task} if task else {"error": "task not found"})
-                if len(parts) == 3 and parts[2] == "run" and self.command == "POST":
+                if len(parts) == 4 and parts[3] == "run" and self.command == "POST":
                     from .core import Agent
                     def factory(task):
                         return Agent(memory=backend.memory, plugins=backend.plugins)
-                    task = backend.tasks.run_once(factory, task_id=parts[1])
+                    task = backend.tasks.run_once(factory, task_id=parts[2])
                     return self._send(404 if task is None else 200, {"task": task} if task else {"error": "task not found or not ready"})
                 if len(parts) == 2 and self.command == "GET":
                     task = backend.tasks.get(parts[1])
