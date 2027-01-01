@@ -13,10 +13,8 @@ class Memory:
         self.db_path = db_path or os.getenv("MEMORY_DB", "./data/memory.sqlite")
         if self.db_path != ":memory:":
             os.makedirs(os.path.dirname(os.path.abspath(self.db_path)), exist_ok=True)
-        # Explicit paths preserve isolated/local SQLite usage. The application
-        # default follows DATABASE_URL and therefore selects PostgreSQL in CI/prod.
-        # An explicit path is the stable local/test SQLite contract. The
-        # application default selects PostgreSQL when DATABASE_URL is present.
+        # Explicit paths preserve local/test SQLite usage; application defaults
+        # select PostgreSQL when DATABASE_URL is configured.
         if db_path is not None:
             self.backend = SQLiteDatabase(self.db_path)
         elif os.getenv("DATABASE_URL"):
@@ -62,7 +60,7 @@ class Memory:
                 content TEXT NOT NULL, ts REAL NOT NULL)""")
             self.conn.execute(f"""CREATE TABLE IF NOT EXISTS jobs(
                 id {identity}, kind TEXT NOT NULL,
-                payload TEXT NOT NULL DEFAULT '{}', status TEXT NOT NULL DEFAULT 'pending',
+                payload TEXT NOT NULL DEFAULT '{{}}', status TEXT NOT NULL DEFAULT 'pending',
                 attempts INTEGER NOT NULL DEFAULT 0, run_after REAL NOT NULL DEFAULT 0,
                 result TEXT DEFAULT '', created REAL NOT NULL)""")
             self.conn.execute(f"""CREATE TABLE IF NOT EXISTS runs(
