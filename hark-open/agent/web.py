@@ -35,6 +35,8 @@ class Backend:
         self._next_approval = 1
         self.token = os.getenv("HARK_API_TOKEN", "")
         self.origin = os.getenv("HARK_CORS_ORIGIN", "")
+        from .orchestration import TaskStore
+        self.tasks = TaskStore()
 
     # -- approval helpers used by tests and UI --
     def request_approval(self, tool, args, by="api"):
@@ -236,6 +238,40 @@ def make_handler(backend):
                     "task", {"task": task}, priority=max(1, min(prio, 100)),
                     idempotency_key=str(body.get("idempotency_key", ""))[:120])
                 return self._send(200, {"ok": True, "job_id": jid, "ack": "queued"})
+            if parsed.path == "/api/tasks":
+                from .orchestration import TaskStore
+                if self.command == "GET":
+                    return self._send(200, {"tasks": backend.tasks.list()})
+                if self.command != "POST":
+                    return self._send(405, {"error": "method not allowed"})
+                try:
+                    task, created = backend.tasks.create(
+                        department=body.get("department", "executive"),
+                        title=body.get("title", ""),
+                        payload=body.get("payload", {}),
+                        owner="dashboard",
+                        agent_id=body.get("agent_id"),
+                        idempotency_key=body.get("idempotency_key"),
+                        max_attempts=body.get("max_attempts", 3))
+                except (TypeError, ValueError) as exc:
+                    return self._send(400, {"error": str(exc)})
+                return self._send(200 if not created else 201, {"task": task, "created": created})
+            if parsed.path.startswith("/api/tasks/"):
+                parts = parsed.path.strip("/").split("/")
+                if len(parts) == 3 and parts[2] == "cancel" and self.command == "POST":
+                    task = backend.tasks.cancel(parts[1], "dashboard")
+                    return self._send(404 if task is None else 200, {"task": task} if task else {"error": "task not found"})
+                if len(parts) == 3 and parts[2] == "run" and self.command == "POST":
+                    from .core import Agent
+                    def factory(task):
+                        return Agent(memory=backend.memory, plugins=backend.plugins)
+                    task = backend.tasks.run_once(factory, task_id=parts[1])
+                    return self._send(404 if task is None else 200, {"task": task} if task else {"error": "task not found or not ready"})
+                if len(parts) == 2 and self.command == "GET":
+                    task = backend.tasks.get(parts[1])
+                    if not task: return self._send(404, {"error": "task not found"})
+                    return self._send(200, {"task": task, "events": backend.tasks.events(parts[1])})
+                return self._send(405, {"error": "method not allowed"})
             if parsed.path == "/api/cron":
                 import time as _time
                 name = str(body.get("name", "")).strip()[:120]
