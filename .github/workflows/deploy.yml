@@ -2,7 +2,7 @@ name: B33KO CI and deployment
 
 on:
   push:
-    branches: [main, master]
+    branches: [main, master, feat/unified-agent-gateway]
   pull_request:
     branches: [main, master]
   workflow_dispatch:
