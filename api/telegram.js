@@ -35,8 +35,26 @@ export function parseCommand(text) {
 async function handleUpdate(msg) {
   const chatId = msg && msg.chat ? String(msg.chat.id) : '';
   const fromId = msg && msg.from ? String(msg.from.id) : '';
-  const allowed = allowedIds();
-  if (!chatId || (!allowed.includes(chatId) && !allowed.includes(fromId))) return { handled: false, reason: 'not_allowlisted' };
+  if (!chatId || !fromId) return { handled: false, reason: 'invalid_identity' };
+  // Database allowlist is canonical. Fall back to environment IDs only when
+  // the database table is not yet deployed; this remains fail-closed if empty.
+  let permitted = false;
+  try {
+    const { data, error } = await supabase.from('telegram_allowed_users')
+      .select('telegram_user_id').eq('telegram_user_id', fromId).eq('enabled', true).maybeSingle();
+    if (!error) permitted = !!data;
+    else if (error.code !== '42P01' && error.code !== 'PGRST205') {
+      console.error('Telegram allowlist lookup failed:', error.code || 'unknown');
+      return { handled: false, reason: 'allowlist_unavailable' };
+    } else {
+      const legacy = allowedIds();
+      permitted = legacy.includes(fromId) || legacy.includes(chatId);
+    }
+  } catch (error) {
+    console.error('Telegram allowlist lookup failed:', error && error.name ? error.name : 'Error');
+    return { handled: false, reason: 'allowlist_unavailable' };
+  }
+  if (!permitted) return { handled: false, reason: 'not_allowlisted' };
   const text = (msg.text || '').trim();
   if (!text) { await tg('sendMessage', { chat_id: chatId, text: 'I only understand text commands. Try /help.' }); return { handled: true }; }
   const { command, arg } = parseCommand(text);
