@@ -5,6 +5,7 @@ import threading
 import unittest
 import urllib.request
 import urllib.error
+from unittest.mock import patch
 from http.server import ThreadingHTTPServer
 from agent.memory import Memory
 from agent.plugins import PluginRegistry
