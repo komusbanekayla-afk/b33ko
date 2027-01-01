@@ -266,8 +266,10 @@ def make_handler(backend):
 
 
 def serve(host=None, port=None, backend=None):
-    host = host or os.getenv("HARK_HOST", "127.0.0.1")
-    port = int(port or os.getenv("HARK_PORT", "8787"))
+    # Render and other container hosts require binding to all interfaces.
+    # PORT is supplied by the hosting platform; retain HARK_PORT for local use.
+    host = host or os.getenv("HARK_HOST", "0.0.0.0")
+    port = int(port or os.getenv("PORT") or os.getenv("HARK_PORT", "8787"))
     srv = ThreadingHTTPServer((host, port), make_handler(backend or Backend()))
     print(f"Hark backend on http://{host}:{port} (token auth on /api/*)")
     srv.serve_forever()
