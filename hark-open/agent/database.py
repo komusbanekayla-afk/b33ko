@@ -104,6 +104,20 @@ class SQLiteDatabase:
             return rows, cursor.rowcount, cursor.lastrowid
 
 
+class PostgresConnection:
+    """Small DB-API facade translating qmark SQL for psycopg callers."""
+    def __init__(self, connection):
+        self._connection = connection
+
+    def execute(self, sql, params=()):
+        return self._connection.execute(
+            PostgresDatabase._translate_placeholders(sql), tuple(params)
+        )
+
+    def __getattr__(self, name):
+        return getattr(self._connection, name)
+
+
 class PostgresDatabase:
     """PostgreSQL implementation using psycopg 3.
 
@@ -135,7 +149,7 @@ class PostgresDatabase:
     def connection(self):
         conn = self._connect()
         try:
-            yield conn
+            yield PostgresConnection(conn)
         finally:
             conn.close()
 
@@ -144,7 +158,7 @@ class PostgresDatabase:
         conn = self._connect()
         try:
             with conn.transaction():
-                yield conn
+                yield PostgresConnection(conn)
         finally:
             conn.close()
 
