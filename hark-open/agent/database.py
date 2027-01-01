@@ -71,6 +71,9 @@ class SQLiteDatabase:
     def transaction(self) -> Iterator[sqlite3.Connection]:
         conn = self._open()
         try:
+            # Explicit BEGIN makes DDL transactional too; sqlite3's legacy
+            # implicit mode otherwise leaves CREATE TABLE outside rollback.
+            conn.execute("BEGIN")
             yield conn
             conn.commit()
         except BaseException:
