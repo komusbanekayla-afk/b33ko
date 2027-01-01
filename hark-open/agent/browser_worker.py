@@ -190,6 +190,7 @@ class BrowserWorker:
         env["B33KO_BROWSER_DB"] = self.store.path
         env["B33KO_BROWSER_ALLOWED_HOSTS"] = ",".join(sorted(self.allowed_hosts))
         env["B33KO_BROWSER_JOB_ID"] = jid
+        env["B33KO_BROWSER_TRACE_ID"] = job["trace_id"]
         env["B33KO_BROWSER_ALLOW_HTTP_LOOPBACK"] = "1" if self.allow_http_loopback else "0"
         command=[sys.executable,"-m","agent.browser_worker","--execute",jid]
         proc=subprocess.Popen(command,env=env,stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL)
@@ -247,6 +248,7 @@ def _execute(jid):
     store=BrowserJobStore()
     job=store.get(jid)
     if not job or job["status"]!="running": return 2
+    log.info(json.dumps({"event":"worker_process_started","job_id":jid,"trace_id":job["trace_id"]}))
     try:
         _apply_limits(job["cpu_seconds"],job["memory_bytes"])
         hosts=set(filter(None,os.getenv("B33KO_BROWSER_ALLOWED_HOSTS","").lower().split(",")))
