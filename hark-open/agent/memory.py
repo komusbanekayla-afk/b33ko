@@ -5,7 +5,7 @@ import time
 
 SCHEMA_VERSION = 4
 
-from .database import SQLiteDatabase, database_from_env
+from .database import PostgresDatabase, SQLiteDatabase
 
 
 class Memory:
@@ -15,10 +15,10 @@ class Memory:
             os.makedirs(os.path.dirname(os.path.abspath(self.db_path)), exist_ok=True)
         # Explicit paths preserve isolated/local SQLite usage. The application
         # default follows DATABASE_URL and therefore selects PostgreSQL in CI/prod.
-        if db_path is not None:
-            self.backend = SQLiteDatabase(self.db_path)
+        if os.getenv("DATABASE_URL"):
+            self.backend = PostgresDatabase(os.environ["DATABASE_URL"])
         else:
-            self.backend = database_from_env()
+            self.backend = SQLiteDatabase(self.db_path)
         self._connection_context = self.backend.connection()
         self.conn = self._connection_context.__enter__()
         self._lock = threading.Lock()
