@@ -127,5 +127,24 @@ class BrowserWorkerTests(unittest.TestCase):
             self.worker.store.submit(self.url, memory_bytes=1024)
 
 
+    def test_memory_limit_is_enforced_by_worker_process(self):
+        import subprocess
+        import sys
+
+        code = (
+            "from agent.browser_worker import _apply_limits; "
+            "_apply_limits(3, 96 * 1024 * 1024); "
+            "bytearray(256 * 1024 * 1024)"
+        )
+        result = subprocess.run(
+            [sys.executable, "-c", code],
+            capture_output=True,
+            text=True,
+            timeout=8,
+        )
+        self.assertNotEqual(result.returncode, 0, "memory overrun unexpectedly survived")
+        self.assertIn("MemoryError", result.stderr, result.stderr)
+
+
 if __name__ == "__main__":
     unittest.main()
