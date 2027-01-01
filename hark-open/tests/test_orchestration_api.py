@@ -1,0 +1,68 @@
+import json
+import os
+import tempfile
+import threading
+import unittest
+import urllib.request
+import urllib.error
+from http.server import ThreadingHTTPServer
+from agent.memory import Memory
+from agent.plugins import PluginRegistry
+from agent.web import Backend, make_handler
+
+
+class OrchestrationApiTests(unittest.TestCase):
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        os.environ["HARK_API_TOKEN"] = "orchestration-test-token"
+        os.environ["ORCHESTRATION_DB"] = os.path.join(self.tmp.name, "orchestration.sqlite")
+        backend = Backend(memory=Memory(":memory:"), plugins=PluginRegistry("/missing.json"))
+        self.server = ThreadingHTTPServer(("127.0.0.1", 0), make_handler(backend))
+        self.thread = threading.Thread(target=self.server.serve_forever, daemon=True)
+        self.thread.start()
+        self.base = "http://127.0.0.1:" + str(self.server.server_address[1])
+
+    def tearDown(self):
+        self.server.shutdown()
+        self.server.server_close()
+        self.thread.join(timeout=2)
+        os.environ.pop("ORCHESTRATION_DB", None)
+        os.environ.pop("HARK_API_TOKEN", None)
+        self.tmp.cleanup()
+
+    def request(self, method, path, body=None):
+        req = urllib.request.Request(self.base + path,
+            data=json.dumps(body).encode() if body is not None else None,
+            headers={"Authorization":"Bearer orchestration-test-token",
+                     "Content-Type":"application/json"}, method=method)
+        try:
+            with urllib.request.urlopen(req, timeout=5) as res:
+                return res.status, json.loads(res.read().decode())
+        except urllib.error.HTTPError as exc:
+            return exc.code, json.loads(exc.read().decode())
+
+    def test_authenticated_create_read_cancel(self):
+        code, created = self.request("POST", "/api/tasks", {
+            "department":"engineering","title":"Demo task",
+            "payload":{"message":"prove route"},"idempotency_key":"api-demo-1"})
+        self.assertEqual(code, 201)
+        task_id = created["task"]["id"]
+        self.assertEqual(created["task"]["status"], "queued")
+        code, detail = self.request("GET", "/api/tasks/" + task_id)
+        self.assertEqual(code, 200)
+        self.assertEqual(detail["task"]["id"], task_id)
+        code, cancelled = self.request("POST", "/api/tasks/" + task_id + "/cancel", {})
+        self.assertEqual(code, 200)
+        self.assertEqual(cancelled["task"]["status"], "cancelled")
+
+    def test_idempotency_returns_existing_task(self):
+        body={"department":"qa","title":"Repeat","payload":{"message":"test"},"idempotency_key":"once"}
+        _, first=self.request("POST","/api/tasks",body)
+        code, second=self.request("POST","/api/tasks",body)
+        self.assertEqual(code,200)
+        self.assertFalse(second["created"])
+        self.assertEqual(first["task"]["id"],second["task"]["id"])
+
+
+if __name__ == "__main__":
+    unittest.main()
