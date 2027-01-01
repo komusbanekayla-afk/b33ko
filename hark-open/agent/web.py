@@ -136,6 +136,15 @@ def make_handler(backend):
             if parsed.path == "/api/approvals":
                 return self._send(200, {"pending": [
                     {"id": k, **v} for k, v in backend.pending_approvals.items()]})
+            if parsed.path == "/api/tasks":
+                return self._send(200, {"tasks": backend.tasks.list()})
+            if parsed.path.startswith("/api/tasks/"):
+                parts = parsed.path.strip("/").split("/")
+                if len(parts) == 2:
+                    task = backend.tasks.get(parts[1])
+                    if not task: return self._send(404, {"error": "task not found"})
+                    return self._send(200, {"task": task, "events": backend.tasks.events(parts[1])})
+                return self._send(404, {"error": "task route not found"})
             if parsed.path == "/api/jobs":
                 from .jobs import JobStore
                 return self._send(200, {"jobs": JobStore(backend.memory).pending()})
