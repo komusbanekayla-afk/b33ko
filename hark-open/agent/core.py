@@ -1,6 +1,7 @@
 """Orchestrator: perception -> planning -> action -> evaluation loop."""
 import json
 import os
+from .orchestration import TaskCancelled
 from .llm import LLM
 from .llm_chain import FallbackLLM
 from .memory import Memory
@@ -53,10 +54,12 @@ class Agent:
     def _ascii(self, text):
         return to_ascii(text) if os.getenv("HARK_PLAIN_ASCII") == "1" else text
 
-    def run(self, user_message, max_steps=8):
+    def run(self, user_message, max_steps=8, cancel_check=None):
         self.history.append({"role": "user", "content": user_message})
         self.history = self.history[-MAX_HISTORY:]
         for _ in range(max_steps):
+            if cancel_check and cancel_check():
+                raise TaskCancelled("task cancellation requested")
             messages = [{"role": "system", "content": self._system(self.history[0]["content"] if self.history and self.history[0]["role"] == "user" else "")}] + self.history
             schemas = self.tools.schemas()
             if self.plugins:
@@ -78,6 +81,8 @@ class Agent:
                     pass
                 return reply
             for c in calls:
+                if cancel_check and cancel_check():
+                    raise TaskCancelled("task cancellation requested")
                 try:
                     args = json.loads(c.function.arguments or "{}")
                     result = self._invoke(c.function.name, args)
