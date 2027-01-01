@@ -48,7 +48,7 @@ Local key material uses B33KO_VAULT_KEY (URL-safe base64 encoding of 32 bytes). 
 |---|---|---|
 | Finish notification dashboard certification | Pending CI | Run #76 must pass after the non-secret fixture string correction |
 | Complete Telegram notification dispatch | Blocked | B33KO_TELEGRAM_BOT_TOKEN and tested queue dispatcher/worker |
-| Browser worker | Not started | Sandboxed worker, resource limits, egress policy and refused-egress test |
+| Browser worker | DNS/egress and memory-limit tests certified; API integration not in branch | API-level submit/poll/retrieve/cancel test; successful staging HTTP smoke check |
 | Telegram hardening | Not started | Allow-list, role checks, rate limiting and audit tests |
 | Premium UI/accessibility | Not started | axe checks and mobile breakpoint evidence |
 | Google OAuth scaffolding | Not started | Fake issuer, scopes, redirect/refresh/revocation and per-user isolation |
@@ -67,3 +67,19 @@ Ollama in a cloud container requires a reachable LLM_BASE_URL; container localho
 - No production deployment.
 - Staging not verified.
 - SQLite is single-node; multi-replica operation requires shared transactional storage or a single persistent worker.
+
+
+## Browser worker staging certification — 2027-01-01
+
+| Commit | CI run | Render staging deploy | HTTP smoke check | State |
+|---|---|---|---|---|
+| eaf2a38144b3502a8ec8c0daee277844a6d85fde | #84, 53192347176: Python, frontend, mobile passed | dep-dcs0dve7bikc73f6q2bg; live at https://b33ko.onrender.com | Not run | Memory-limit test present and passing |
+| 670e7d97af2c5108ffbb0d4ede1a0f17bb397e37 | #85, 53193465427: Python, frontend, mobile passed; production deploy skipped | dep-dcs0i8k0916s73c62jk0; build succeeded and deploy live at https://b33ko.onrender.com | 2027-01-01T20:16:12Z: GET / and GET /api/tasks both HTTP 000; curl exit 6, could not resolve host b33ko.onrender.com from agent execution environment | DNS/egress code certified; staging smoke check blocked |
+
+DNS rebinding protection is present in commit 670e7d97af2c5108ffbb0d4ede1a0f17bb397e37 and passing in run #85 (53193465427). Hostnames are resolved before connection, non-public resolved addresses are refused, and the connection is pinned to a validated resolved address. Tests prove private resolution is refused and public resolution is accepted.
+
+The Render staging service is authorised by the user: service b33ko, https://b33ko.onrender.com, connected to feat/unified-agent-gateway (not master). Deployment dep-dcs0i8k0916s73c62jk0 is live, but HTTP smoke verification is blocked by DNS resolution failure from the available agent environment. Do not infer application health from Render deploy status alone.
+
+Vercel staging is Blocked this session: no Vercel deployment access/integration available.
+
+Browser-worker API integration test (submit → poll → retrieve → cancel through HTTP API) is not in branch. Do not proceed to Telegram hardening until the staging HTTP smoke check succeeds and API integration test is committed, read back, CI-passing and staged.
