@@ -6,3 +6,4 @@ openai>=1.40
 # openpyxl
 # python-pptx
 # pillow
+cryptography>=42.0
