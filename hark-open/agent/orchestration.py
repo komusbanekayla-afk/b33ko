@@ -187,10 +187,16 @@ class TaskStore:
         now = time.time()
         with self.db() as c:
             rows = c.execute(
-                "SELECT id,trace_id,attempts,max_attempts FROM orchestration_tasks WHERE status='running'"
+                "SELECT id,trace_id,attempts,max_attempts,cancel_requested FROM orchestration_tasks WHERE status='running'"
             ).fetchall()
             for row in rows:
-                if row["attempts"] >= row["max_attempts"]:
+                if row["cancel_requested"]:
+                    status = "cancelled"
+                    c.execute(
+                        "UPDATE orchestration_tasks SET status=?,error=?,updated_at=?,finished_at=? WHERE id=?",
+                        (status, "cancelled while worker process was interrupted", now, now, row["id"])
+                    )
+                elif row["attempts"] >= row["max_attempts"]:
                     status = "failed"
                     c.execute(
                         "UPDATE orchestration_tasks SET status=?,error=?,updated_at=?,finished_at=? WHERE id=?",
