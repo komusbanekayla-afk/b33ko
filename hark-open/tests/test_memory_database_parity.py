@@ -67,13 +67,16 @@ class MemoryPostgresParityTests(unittest.TestCase):
             with tempfile.TemporaryDirectory() as tmp:
                 sqlite_memory = Memory(str(Path(tmp) / "memory.sqlite"))
                 try:
-                    for store in (sqlite_memory, pg):
-                        store.remember("parity fact")
-                        store.project_get_or_create("Parity Project")
-                        store.project_add_message("parity-project", "user", "hello")
-                        store.save_summary("scope", "summary")
-                        store.kg_add("source", "relates", "target")
-                        store.audit_approval("tool", {"x": 1}, "allow", "test")
+                    # Fixed clock makes timestamp-bearing rows comparable
+                    # across independent SQLite and PostgreSQL operations.
+                    with patch("agent.memory.time.time", return_value=1700000000.0):
+                        for store in (sqlite_memory, pg):
+                            store.remember("parity fact")
+                            store.project_get_or_create("Parity Project")
+                            store.project_add_message("parity-project", "user", "hello")
+                            store.save_summary("scope", "summary")
+                            store.kg_add("source", "relates", "target")
+                            store.audit_approval("tool", {"x": 1}, "allow", "test")
 
                     self.assertEqual(pg.recall("parity"), sqlite_memory.recall("parity"))
                     self.assertEqual(pg.all_facts(), sqlite_memory.all_facts())
