@@ -125,7 +125,7 @@ class BrowserJobStore:
                 (id,trace_id,owner,operation,payload,status,created_at,updated_at,timeout_seconds,cpu_seconds,memory_bytes)
                 VALUES(?,?,?,'fetch_url',?,'queued',?,?,?,?,?)""",
                 (jid, trace, str(owner)[:120], json.dumps({"url":url}), now, now, timeout_seconds, cpu_seconds, memory_bytes))
-            return self.get(jid)
+        return self.get(jid)
 
     def get(self, jid):
         with self.db() as c: return self.row(c.execute("SELECT * FROM browser_jobs WHERE id=?", (jid,)).fetchone())
@@ -142,14 +142,14 @@ class BrowserJobStore:
         with self.db() as c:
             cur = c.execute("UPDATE browser_jobs SET status='running',started_at=?,updated_at=? WHERE id=? AND status='queued'",(now,now,jid))
             if cur.rowcount != 1: return None
-            return self.get(jid)
+        return self.get(jid)
 
     def finish(self, jid, status, result=None, error=None):
         now = time.time()
         with self.db() as c:
             c.execute("UPDATE browser_jobs SET status=?,result=?,error=?,updated_at=?,finished_at=? WHERE id=? AND status='running'",
                 (status,json.dumps(result) if result is not None else None,str(error)[:1000] if error else None,now,now,jid))
-            return self.get(jid)
+        return self.get(jid)
 
     def cancel(self, jid):
         now=time.time()
@@ -160,7 +160,7 @@ class BrowserJobStore:
                 c.execute("UPDATE browser_jobs SET status='cancelled',updated_at=?,finished_at=? WHERE id=?",(now,now,jid))
             elif r["status"]=="running":
                 c.execute("UPDATE browser_jobs SET status='cancelling',updated_at=? WHERE id=?",(now,jid))
-            return self.get(jid)
+        return self.get(jid)
 
     def recover(self):
         now=time.time()
