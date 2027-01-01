@@ -1,60 +1,78 @@
 # B33KO delivery status
 
-Last updated: 2027-01-01
+Last reconciled: 2027-01-01
 Branch: feat/unified-agent-gateway
+Current branch HEAD: 063c88ed34745f70ff9f69a103ee861341d3c1a7
 Production merge/deploy: not performed.
 
-## CI verification evidence
+## Write probe
 
-Run 53177677518, commit 85a168e368b6e05092098730e3f4e7ebf0f5b751:
-- Python: 97 passed, 1 failed (98 total).
-- Failure was task detail API path handling.
+- Probe commit: 02a75bf95ae063ca00aae5a905aca0ee6cc4d9b8
+- File: docs/.write-probe
+- Read-back verified: exact one-line content "B33KO GitHub write probe - 2027-01-01".
+- Probe is retained on the feature branch.
 
-Run 53177863716, commit 9b3f727e22e00568eef52a68a736304b3712a20c:
-- Python: 97 passed, 1 failed (98 total).
-- The previous detail-route fix did not fix the cancellation endpoint.
-- Failure at test_orchestration_api.py:55: expected HTTP 200 from POST /api/tasks/{id}/cancel, received HTTP 405.
-- Raw run: https://github.com/komusbanekayla-afk/b33ko/actions/runs/53177863716
+## Reconciled test commits
 
-Run 53177907043, commit 5ef2f4bc7066ae706424ba4c19ac5ce10d60975e:
-- Same Python failure (97 passed, 1 failed).
-- Frontend and mobile jobs passed; Python job failed.
-- Raw run: https://github.com/komusbanekayla-afk/b33ko/actions/runs/53177907043
+- Mid-flight cancellation using threading synchronization events:
+  - Commit: 38de4dacf92f3bb860f4efb23201f8048b2c6885
+  - Test: test_mid_flight_cancellation_uses_synchronization_events
+  - Read-back verified in hark-open/tests/test_orchestration.py.
+  - CI run 53183543359 (run #50) passed all three build/test jobs for this commit.
+- Task route matrix:
+  - Commit: 704f74c5a57cc51d7002b614cb59146474302756
+  - Test: test_task_route_matrix_valid_and_malformed_paths
+  - Read-back verified in hark-open/tests/test_orchestration_api.py.
+  - CI run 53183567784 (run #51) was still in progress at last check; this test is not yet certified passing.
+- Unauthenticated task API:
+  - Commit: 063c88ed34745f70ff9f69a103ee861341d3c1a7
+  - Test: test_unauthenticated_task_api_is_rejected
+  - Read-back verified in hark-open/tests/test_orchestration_api.py.
+  - CI run 53183590200 (run #52) was queued at last check; this test is not yet certified passing.
 
-Fix committed after those runs:
-- Commit 66c64967ba8f9c68905c3a416de58a255cc74400.
-- Corrected the POST run/cancel route parser to use four path segments and task ID at parts[2].
-- This commit has no visible GitHub Actions run yet. It is NOT verified.
+## CI state
 
-## Status table
+- Run #50: 53183543359, SHA 38de4dacf92f3bb860f4efb23201f8048b2c6885:
+  - python-agent: success
+  - frontend: success
+  - mobile-build: success
+  - deploy-production: skipped
+- Run #51: 53183567784, SHA 704f74c5a57cc51d7002b614cb59146474302756:
+  - frontend: success
+  - mobile-build: success
+  - python-agent: in progress at last check
+- Run #52: 53183590200, SHA 063c88ed34745f70ff9f69a103ee861341d3c1a7:
+  - frontend: in progress at last check
+  - mobile-build: in progress at last check
+  - python-agent: queued at last check
 
-| Deliverable | State | Evidence / reason |
+The full three-test gate is not green yet. Do not proceed to Teams integration or subsequent deliverables until run #52 is green. If it fails, fix implementation and retain all tests.
+
+## Remaining delivery state
+
+| Deliverable | State | Evidence / next action |
 |---|---|---|
-| Existing frontend build | Implemented | Frontend job passed in runs 53177863716 and 53177907043 |
-| Existing mobile build | Implemented | Mobile job passed in runs 53177863716 and 53177907043 |
-| Durable SQLite task records | In Progress | Store and tests exist; suite not green after route fix |
-| Idempotency | In Progress | Unit/API tests exist; full suite has one failing API route |
-| Retry/backoff | In Progress | Unit test passed in failed 98-test run; full suite not green |
-| Queued cancellation | In Progress | Unit test passed; API cancel route was failing and is now patched but unverified |
-| Mid-flight cooperative cancellation | In Progress | Agent cancellation checks exist; deterministic test absent |
-| Structured task event history and trace IDs | In Progress | Unit test passed in failed run; full suite not green |
-| Authenticated task API | In Progress | API happy-path test exposed route bug; auth-failure test not added |
-| Teams browser integration | Not Started | No browser/API integration test or end-to-end evidence |
-| Scripted end-to-end demo | Not Started | Existing script is a local store-level demo, not Teams UI, not restart-mid-run, and not cancellation-mid-flight |
-| Secrets vault | Not Started | Work not started; strict order holds while CI is red |
-| Durable notifications | Not Started | Work not started; strict order holds while CI is red |
-| Browser worker | Not Started | Work not started; strict order holds while CI is red |
-| Telegram access UI hardening | Not Started | Work not started; strict order holds while CI is red |
-| Premium UI/accessibility | Not Started | Work not started; strict order holds while CI is red |
-| Google OAuth real-provider integration | Blocked | Google client credentials and configured redirect URIs are not available; existing sign-in checks do not constitute Gmail/Drive/Calendar OAuth |
-| OSINT connectors/workspace | Not Started | Work not started; strict order holds while CI is red |
-| Learning/self-development engine | Not Started | Work not started; strict order holds while CI is red |
-| Vercel + Render staging verification | Blocked | No staging configuration/evidence; no branch staging deploy is configured or verified |
+| Teams UI/API integration test | Not started | No test evidence yet; label API-level if no browser harness exists |
+| Restart and mid-flight cancellation end-to-end demo | Not started | No captured Teams-to-agent run, logs, trace IDs or final state |
+| Secrets vault | Not started | Wait for test gate; then implement and test |
+| Durable notifications | Not started | Wait for test gate; then implement and test |
+| Sandboxed browser worker | Not started | Wait for test gate; then implement and test |
+| Telegram access UI hardening | Not started | Wait for test gate; then implement and test |
+| Premium UI/accessibility | Not started | Wait for test gate; then implement and test |
+| Google OAuth scaffolding | Not started | Fake issuer tests and per-user isolation not implemented |
+| OSINT connectors/workspace | Not started | Credential-free public sources and provenance not implemented |
+| Learning/self-development engine | Not started | Guardrails, approval, rollback and deterministic scenario not implemented |
+| Staging | Not verified | No staging deployment evidence; no production deployment performed |
 
-## SQLite and orchestration limits
+## Constraints and blockers
 
-The task store is SQLite and single-node only. It is not safe for multiple independent replicas sharing an ephemeral filesystem. Render persistence requires an attached persistent disk or an external transactional database. The current implementation has synchronous run-on-request semantics; it is not a durable background worker fleet. Parent/dependency records do not establish automatic seven-department fan-out.
+- No merge to master and no production deployment.
+- Real model execution requires a reachable provider configuration; Ollama localhost defaults are not a cloud provider.
+- Telegram delivery requires a bot token and webhook configuration.
+- Google real-provider OAuth requires client credentials and registered redirect URIs.
+- Render persistence requires a persistent disk or external transactional database for durable SQLite state; multi-replica SQLite is not supported by the current design.
+- Vercel and Render staging need staging-specific configuration and credentials.
 
-## Exact next action
+## Next gate
 
-Run the Python CI suite against commit 66c64967ba8f9c68905c3a416de58a255cc74400. The prior failures show route parser defects, so do not promote orchestration rows until the latest commit has a green run.
+Wait for CI run #52 against 063c88ed34745f70ff9f69a103ee861341d3c1a7. Proceed only when python-agent, frontend and mobile-build all pass.
