@@ -158,4 +158,4 @@ class SecretVault:
         with self._db() as db:
             return [dict(row) for row in db.execute(
                 "SELECT id,agent_id,secret_name,action,outcome,created_at FROM vault_audit "
-                "WHERE agent_id=? ORDER BY id")]
+                "WHERE agent_id=? ORDER BY id", (agent_id,))]
