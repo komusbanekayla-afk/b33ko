@@ -181,6 +181,33 @@ class TaskStore:
             self._event(c,task["id"],task["trace_id"],status,{"attempt":r["attempts"],"error":str(error)[:300] if error else None})
             return self._row(c.execute("SELECT * FROM orchestration_tasks WHERE id=?",(task["id"],)).fetchone())
 
+    def recover_interrupted(self):
+        """Requeue tasks left running by a process that exited unexpectedly."""
+        recovered = []
+        now = time.time()
+        with self.db() as c:
+            rows = c.execute(
+                "SELECT id,trace_id,attempts,max_attempts FROM orchestration_tasks WHERE status='running'"
+            ).fetchall()
+            for row in rows:
+                if row["attempts"] >= row["max_attempts"]:
+                    status = "failed"
+                    c.execute(
+                        "UPDATE orchestration_tasks SET status=?,error=?,updated_at=?,finished_at=? WHERE id=?",
+                        (status, "worker process exited during execution", now, now, row["id"])
+                    )
+                else:
+                    status = "queued"
+                    c.execute(
+                        "UPDATE orchestration_tasks SET status=?,error=?,available_at=?,updated_at=? WHERE id=?",
+                        (status, "recovered after worker process exit", now, now, row["id"])
+                    )
+                self._event(c, row["id"], row["trace_id"], "worker_recovered",
+                            {"previous_status": "running", "new_status": status,
+                             "attempts": row["attempts"]})
+                recovered.append({"id": row["id"], "status": status})
+        return recovered
+
     def run_once(self, agent_factory, task_id=None):
         task=self._claim(task_id)
         if not task: return None
