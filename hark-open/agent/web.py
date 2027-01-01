@@ -40,6 +40,8 @@ class Backend:
         self.tasks.recover_interrupted()
         from .notifications import NotificationQueue
         self.notifications = NotificationQueue()
+        from .browser_worker import BrowserWorker
+        self.browser_worker = BrowserWorker()
 
     # -- approval helpers used by tests and UI --
     def request_approval(self, tool, args, by="api"):
@@ -143,6 +145,14 @@ def make_handler(backend):
                 return self._send(200, {"tasks": backend.tasks.list()})
             if parsed.path == "/api/notifications":
                 return self._send(200, {"notifications": backend.notifications.list()})
+            if parsed.path == "/api/browser/jobs":
+                return self._send(200, {"jobs": backend.browser_worker.store.list()})
+            if parsed.path.startswith("/api/browser/jobs/"):
+                parts = parsed.path.strip("/").split("/")
+                if len(parts) == 4:
+                    job = backend.browser_worker.poll(parts[3])
+                    return self._send(404 if job is None else 200, {"job": job} if job else {"error": "job not found"})
+                return self._send(404, {"error": "browser job route not found"})
             if parsed.path.startswith("/api/tasks/"):
                 parts = parsed.path.strip("/").split("/")
                 if len(parts) == 3:
@@ -252,6 +262,24 @@ def make_handler(backend):
                     "task", {"task": task}, priority=max(1, min(prio, 100)),
                     idempotency_key=str(body.get("idempotency_key", ""))[:120])
                 return self._send(200, {"ok": True, "job_id": jid, "ack": "queued"})
+            if parsed.path == "/api/browser/jobs":
+                try:
+                    job = backend.browser_worker.submit(
+                        url=body.get("url", ""),
+                        owner=str(body.get("owner", "dashboard"))[:120],
+                        trace_id=body.get("trace_id"),
+                        timeout_seconds=body.get("timeout_seconds", 20),
+                        cpu_seconds=body.get("cpu_seconds", 10),
+                        memory_bytes=body.get("memory_bytes", 256*1024*1024))
+                except (TypeError, ValueError) as exc:
+                    return self._send(400, {"error": str(exc)})
+                return self._send(202, {"job": job})
+            if parsed.path.startswith("/api/browser/jobs/"):
+                parts = parsed.path.strip("/").split("/")
+                if len(parts) == 5 and parts[4] == "cancel":
+                    job = backend.browser_worker.cancel(parts[3])
+                    return self._send(404 if job is None else 200, {"job": job} if job else {"error": "job not found"})
+                return self._send(404, {"error": "browser job route not found"})
             if parsed.path == "/api/notifications":
                 if body.get("action") == "ack":
                     item = backend.notifications.acknowledge(str(body.get("id", "")))
