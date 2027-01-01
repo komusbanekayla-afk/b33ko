@@ -188,7 +188,7 @@ class PostgresDatabase:
             raise ValueError("placeholder position must be >= 1")
         return "%s"
 
-    def table_columns(self, table: str) -> set[str]:
+    def table_columns(self, table: str, connection=None) -> set[str]:
         if not table.replace("_", "").isalnum():
             raise ValueError("invalid table name")
         if connection is not None:
