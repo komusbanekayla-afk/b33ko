@@ -49,14 +49,14 @@ class OrchestrationApiTests(unittest.TestCase):
         code, created = self.request("POST", "/api/notifications", {
             "channel": "dashboard", "recipient": "dashboard-user",
             "title": "Task completed", "body": "Result is ready",
-            "dedup_key": "dashboard-task-complete-1"
+            "dedup_key": "dashboard-finished-1"
         })
         self.assertEqual(code, 201)
         notification_id = created["notification"]["id"]
         code, duplicate = self.request("POST", "/api/notifications", {
             "channel": "dashboard", "recipient": "dashboard-user",
             "title": "Task completed duplicate", "body": "duplicate",
-            "dedup_key": "dashboard-task-complete-1"
+            "dedup_key": "dashboard-finished-1"
         })
         self.assertEqual(code, 200)
         self.assertFalse(duplicate["created"])
