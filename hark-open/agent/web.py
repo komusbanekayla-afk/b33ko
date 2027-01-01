@@ -143,7 +143,7 @@ def make_handler(backend):
                 if len(parts) == 3:
                     task = backend.tasks.get(parts[2])
                     if not task: return self._send(404, {"error": "task not found"})
-                    return self._send(200, {"task": task, "events": backend.tasks.events(parts[1])})
+                    return self._send(200, {"task": task, "events": backend.tasks.events(parts[2])})
                 return self._send(404, {"error": "task route not found"})
             if parsed.path == "/api/jobs":
                 from .jobs import JobStore
