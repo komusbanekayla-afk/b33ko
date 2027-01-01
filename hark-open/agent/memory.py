@@ -15,7 +15,11 @@ class Memory:
             os.makedirs(os.path.dirname(os.path.abspath(self.db_path)), exist_ok=True)
         # Explicit paths preserve isolated/local SQLite usage. The application
         # default follows DATABASE_URL and therefore selects PostgreSQL in CI/prod.
-        if os.getenv("DATABASE_URL"):
+        # An explicit path is the stable local/test SQLite contract. The
+        # application default selects PostgreSQL when DATABASE_URL is present.
+        if db_path is not None:
+            self.backend = SQLiteDatabase(self.db_path)
+        elif os.getenv("DATABASE_URL"):
             self.backend = PostgresDatabase(os.environ["DATABASE_URL"])
         else:
             self.backend = SQLiteDatabase(self.db_path)
