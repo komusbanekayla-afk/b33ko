@@ -110,23 +110,27 @@ class SecretVault:
 
     def get(self, agent_id: str, secret_name: str) -> str:
         self._validate(agent_id, secret_name)
+        missing = False
         with self._db() as db:
             row = db.execute("SELECT ciphertext FROM vault_secrets WHERE agent_id=? AND secret_name=?",
                              (agent_id, secret_name)).fetchone()
             if row is None:
                 db.execute("INSERT INTO vault_audit(agent_id,secret_name,action,outcome,created_at) VALUES(?,?,?,?,?)",
                            (agent_id, secret_name, "retrieve", "denied", time.time()))
-                raise KeyError("secret not found in agent scope")
-            try:
-                plaintext = self.encryption.decrypt(bytes(row["ciphertext"]),
-                                                    self._aad(agent_id, secret_name))
-            except Exception:
+                missing = True
+            else:
+                try:
+                    plaintext = self.encryption.decrypt(bytes(row["ciphertext"]),
+                                                        self._aad(agent_id, secret_name))
+                except Exception:
+                    db.execute("INSERT INTO vault_audit(agent_id,secret_name,action,outcome,created_at) VALUES(?,?,?,?,?)",
+                               (agent_id, secret_name, "retrieve", "error", time.time()))
+                    raise
                 db.execute("INSERT INTO vault_audit(agent_id,secret_name,action,outcome,created_at) VALUES(?,?,?,?,?)",
-                           (agent_id, secret_name, "retrieve", "error", time.time()))
-                raise
-            db.execute("INSERT INTO vault_audit(agent_id,secret_name,action,outcome,created_at) VALUES(?,?,?,?,?)",
-                       (agent_id, secret_name, "retrieve", "success", time.time()))
-            return plaintext.decode("utf-8")
+                           (agent_id, secret_name, "retrieve", "success", time.time()))
+        if missing:
+            raise KeyError("secret not found in agent scope")
+        return plaintext.decode("utf-8")
 
     def delete(self, agent_id: str, secret_name: str) -> bool:
         self._validate(agent_id, secret_name)
