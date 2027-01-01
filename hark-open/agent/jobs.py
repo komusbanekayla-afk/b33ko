@@ -12,7 +12,7 @@ class JobStore:
     def __init__(self, memory):
         self.m = memory
         with self.m._lock:
-            cols = self.m.backend.table_columns("jobs")
+            cols = self.m.backend.table_columns("jobs", self.m.conn)
             if "priority" not in cols:
                 self.m.conn.execute("ALTER TABLE jobs ADD COLUMN priority INTEGER DEFAULT 10")
             if "idempotency_key" not in cols:
