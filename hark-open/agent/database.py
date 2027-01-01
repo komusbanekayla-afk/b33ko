@@ -102,3 +102,96 @@ class SQLiteDatabase:
             cursor = conn.execute(sql, tuple(params))
             rows = cursor.fetchall() if cursor.description else []
             return rows, cursor.rowcount, cursor.lastrowid
+
+
+class PostgresDatabase:
+    """PostgreSQL implementation using psycopg 3.
+
+    The driver is imported lazily so SQLite-only local installs do not require
+    PostgreSQL dependencies. Connections are created per context, with dict rows.
+    """
+
+    dialect = "postgres"
+
+    def __init__(self, dsn: str | None = None, *, connect_timeout: int = 10):
+        self.dsn = dsn or os.getenv("DATABASE_URL")
+        if not self.dsn:
+            raise ValueError("DATABASE_URL is required for PostgreSQL")
+        self.connect_timeout = connect_timeout
+
+    def _connect(self):
+        try:
+            import psycopg
+            from psycopg.rows import dict_row
+        except ImportError as exc:
+            raise RuntimeError(
+                "PostgreSQL support requires psycopg[binary]>=3.2"
+            ) from exc
+        return psycopg.connect(
+            self.dsn, connect_timeout=self.connect_timeout, row_factory=dict_row
+        )
+
+    @contextmanager
+    def connection(self):
+        conn = self._connect()
+        try:
+            yield conn
+        finally:
+            conn.close()
+
+    @contextmanager
+    def transaction(self):
+        conn = self._connect()
+        try:
+            with conn.transaction():
+                yield conn
+        finally:
+            conn.close()
+
+    def migrate(self, migrations: Sequence[Migration]) -> None:
+        with self.transaction() as conn:
+            for migration in migrations:
+                migration(conn)
+
+    def placeholder(self, position: int) -> str:
+        if position < 1:
+            raise ValueError("placeholder position must be >= 1")
+        return "%s"
+
+    @staticmethod
+    def _translate_placeholders(sql: str) -> str:
+        """Translate DB-API qmark placeholders outside quoted SQL literals."""
+        out = []
+        i = 0
+        quote = None
+        while i < len(sql):
+            ch = sql[i]
+            if quote:
+                out.append(ch)
+                if ch == quote:
+                    if i + 1 < len(sql) and sql[i + 1] == quote:
+                        out.append(sql[i + 1])
+                        i += 1
+                    else:
+                        quote = None
+            elif ch in ("'", '"'):
+                quote = ch
+                out.append(ch)
+            elif ch == "?":
+                out.append("%s")
+            else:
+                out.append(ch)
+            i += 1
+        return "".join(out)
+
+    def execute(self, sql: str, params: Sequence[object] = ()):
+        with self.transaction() as conn:
+            cursor = conn.execute(self._translate_placeholders(sql), tuple(params))
+            rows = cursor.fetchall() if cursor.description else []
+            return rows, cursor.rowcount, None
+
+
+def database_from_env():
+    """Select PostgreSQL when DATABASE_URL is configured; SQLite otherwise."""
+    dsn = os.getenv("DATABASE_URL")
+    return PostgresDatabase(dsn) if dsn else SQLiteDatabase()
