@@ -258,7 +258,7 @@ def make_handler(backend):
                         department=body.get("department", "executive"),
                         title=body.get("title", ""),
                         payload=body.get("payload", {}),
-                        owner="dashboard",
+                        owner=str(body.get("owner", "dashboard"))[:120],
                         agent_id=body.get("agent_id"),
                         idempotency_key=body.get("idempotency_key"),
                         max_attempts=body.get("max_attempts", 3))
