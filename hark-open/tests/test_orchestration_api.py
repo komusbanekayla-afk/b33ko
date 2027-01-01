@@ -134,6 +134,66 @@ class OrchestrationApiTests(unittest.TestCase):
         self.assertTrue(all(event["trace_id"] == detail["task"]["trace_id"]
                             for event in detail["events"]))
 
+    def test_teams_restart_and_midflight_cancel_api_demo(self):
+        # Simulate a backend listener restart while an in-flight handler remains active.
+        # This is an API-level harness, not a real OS process-kill test.
+        import threading
+        from agent.orchestration import TaskCancelled
+
+        code, created = self.request("POST", "/api/tasks", {
+            "department": "engineering",
+            "title": "Restart and cancel demo",
+            "payload": {"message": "wait for cancellation"},
+            "idempotency_key": "teams-restart-cancel-demo"
+        })
+        self.assertEqual(code, 201)
+        task_id = created["task"]["id"]
+        entered = threading.Event()
+        release = threading.Event()
+
+        class BlockingAgent:
+            def run(self, prompt, cancel_check=None):
+                entered.set()
+                if not release.wait(timeout=5):
+                    raise AssertionError("demo did not release blocked agent")
+                if cancel_check and cancel_check():
+                    raise TaskCancelled("cancelled during execution")
+                return "unexpected success"
+
+        old_server, old_thread = self.server, self.thread
+        run_result = {}
+        with patch("agent.core.Agent", return_value=BlockingAgent()):
+            runner = threading.Thread(
+                target=lambda: run_result.setdefault(
+                    "response", self.request("POST", "/api/tasks/" + task_id + "/run", {})
+                )
+            )
+            runner.start()
+            self.assertTrue(entered.wait(timeout=5), "agent did not enter run()")
+
+            old_server.shutdown()
+            old_server.server_close()
+            old_thread.join(timeout=2)
+
+            backend = Backend(memory=Memory(":memory:"), plugins=PluginRegistry("/missing.json"))
+            self.server = ThreadingHTTPServer(("127.0.0.1", 0), make_handler(backend))
+            self.thread = threading.Thread(target=self.server.serve_forever, daemon=True)
+            self.thread.start()
+            self.base = "http://127.0.0.1:" + str(self.server.server_address[1])
+
+            code, cancelled = self.request("POST", "/api/tasks/" + task_id + "/cancel", {})
+            self.assertEqual(code, 200)
+            self.assertTrue(cancelled["task"]["cancel_requested"])
+            release.set()
+            runner.join(timeout=5)
+            self.assertFalse(runner.is_alive(), "run request did not finish")
+            code, detail = self.request("GET", "/api/tasks/" + task_id)
+            self.assertEqual(code, 200)
+            self.assertEqual(detail["task"]["status"], "cancelled")
+            self.assertTrue(detail["events"])
+            self.assertTrue(all(event["trace_id"] == detail["task"]["trace_id"]
+                                for event in detail["events"]))
+
 
 if __name__ == "__main__":
     unittest.main()
