@@ -42,6 +42,7 @@ class Backend:
         self.notifications = NotificationQueue()
         from .browser_worker import BrowserWorker
         self.browser_worker = BrowserWorker()
+        self.browser_worker.run_queued()
 
     # -- approval helpers used by tests and UI --
     def request_approval(self, tool, args, by="api"):
