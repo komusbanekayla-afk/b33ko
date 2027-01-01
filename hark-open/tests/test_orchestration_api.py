@@ -18,6 +18,7 @@ class OrchestrationApiTests(unittest.TestCase):
         os.environ["HARK_API_TOKEN"] = "orchestration-test-token"
         os.environ["ORCHESTRATION_DB"] = os.path.join(self.tmp.name, "orchestration.sqlite")
         backend = Backend(memory=Memory(":memory:"), plugins=PluginRegistry("/missing.json"))
+        self.backend = backend
         self.server = ThreadingHTTPServer(("127.0.0.1", 0), make_handler(backend))
         self.thread = threading.Thread(target=self.server.serve_forever, daemon=True)
         self.thread.start()
@@ -43,6 +44,37 @@ class OrchestrationApiTests(unittest.TestCase):
                 return res.status, json.loads(res.read().decode())
         except urllib.error.HTTPError as exc:
             return exc.code, json.loads(exc.read().decode())
+
+    def test_dashboard_notification_delivery_end_to_end(self):
+        code, created = self.request("POST", "/api/notifications", {
+            "channel": "dashboard", "recipient": "dashboard-user",
+            "title": "Task completed", "body": "Result is ready",
+            "dedup_key": "dashboard-task-complete-1"
+        })
+        self.assertEqual(code, 201)
+        notification_id = created["notification"]["id"]
+        code, duplicate = self.request("POST", "/api/notifications", {
+            "channel": "dashboard", "recipient": "dashboard-user",
+            "title": "Task completed duplicate", "body": "duplicate",
+            "dedup_key": "dashboard-task-complete-1"
+        })
+        self.assertEqual(code, 200)
+        self.assertFalse(duplicate["created"])
+
+        code, listing = self.request("GET", "/api/notifications")
+        self.assertEqual(code, 200)
+        self.assertEqual(len([n for n in listing["notifications"] if n["id"] == notification_id]), 1)
+        self.assertEqual(listing["notifications"][0]["status"], "pending")
+
+        code, ack = self.request("POST", "/api/notifications", {
+            "action": "ack", "id": notification_id
+        })
+        self.assertEqual(code, 200)
+        self.assertEqual(ack["notification"]["status"], "delivered")
+
+        code, after = self.request("GET", "/api/notifications")
+        self.assertEqual(code, 200)
+        self.assertEqual(after["notifications"][0]["status"], "delivered")
 
     def test_authenticated_create_read_cancel(self):
         code, created = self.request("POST", "/api/tasks", {
