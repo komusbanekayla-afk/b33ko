@@ -172,7 +172,6 @@ class OrchestrationApiTests(unittest.TestCase):
             self.assertTrue(entered.wait(timeout=5), "agent did not enter run()")
 
             old_server.shutdown()
-            old_server.server_close()
             old_thread.join(timeout=2)
 
             backend = Backend(memory=Memory(":memory:"), plugins=PluginRegistry("/missing.json"))
@@ -187,6 +186,7 @@ class OrchestrationApiTests(unittest.TestCase):
             release.set()
             runner.join(timeout=5)
             self.assertFalse(runner.is_alive(), "run request did not finish")
+            old_server.server_close()
             code, detail = self.request("GET", "/api/tasks/" + task_id)
             self.assertEqual(code, 200)
             self.assertEqual(detail["task"]["status"], "cancelled")
