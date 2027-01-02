@@ -15,8 +15,8 @@ function allowedIds() {
 }
 
 async function tg(method, params) {
-  const token = process.env.TELEGRAM_BOT_TOKEN || '';
-  if (!token) throw new Error('TELEGRAM_BOT_TOKEN not configured');
+  const token = process.env.B33KO_TELEGRAM_BOT_TOKEN || process.env.TELEGRAM_BOT_TOKEN || '';
+  if (!token) throw new Error('B33KO_TELEGRAM_BOT_TOKEN not configured');
   const r = await fetch('https://api.telegram.org/bot' + token + '/' + method, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(params) });
   return r.json().catch(() => ({}));
 }
