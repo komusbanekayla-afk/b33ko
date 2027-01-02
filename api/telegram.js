@@ -156,7 +156,7 @@ export default async function handler(req, res) {
       await audit('telegram', 'telegram.webhook', 'telegram', false, { reason: 'bad_secret' });
       return fail(res, 401, 'unauthenticated', 'Invalid webhook secret.');
     }
-    if (!process.env.TELEGRAM_BOT_TOKEN) return fail(res, 503, 'unavailable', 'Bot token not configured.');
+    if (!(process.env.B33KO_TELEGRAM_BOT_TOKEN || process.env.TELEGRAM_BOT_TOKEN)) return fail(res, 503, 'unavailable', 'Bot token not configured.');
     const body = readBody(req);
     try {
       if (body.message) {
@@ -170,7 +170,7 @@ export default async function handler(req, res) {
   if (ctx.error || !ctx.role) return deny(res, ctx, 'telegram.read', 'telegram');
   try {
     if (req.method === 'GET') {
-      const tokenSet = !!(process.env.TELEGRAM_BOT_TOKEN || '');
+      const tokenSet = !!(process.env.B33KO_TELEGRAM_BOT_TOKEN || process.env.TELEGRAM_BOT_TOKEN || '');
       const allowed = allowedIds();
       let bot = null;
       if (tokenSet && req.query.live === '1') {
@@ -190,7 +190,7 @@ export default async function handler(req, res) {
       const chat_id = v.str(body.chat_id, 64);
       const text = v.str(body.text, 4000);
       if (!chat_id || !text) return fail(res, 400, 'validation', 'chat_id and text are required.');
-      if (!(process.env.TELEGRAM_BOT_TOKEN || '')) return fail(res, 503, 'unavailable', 'TELEGRAM_BOT_TOKEN not configured. Message not sent.');
+      if (!(process.env.B33KO_TELEGRAM_BOT_TOKEN || process.env.TELEGRAM_BOT_TOKEN || '')) return fail(res, 503, 'unavailable', 'B33KO_TELEGRAM_BOT_TOKEN not configured. Message not sent.');
       if (!allowedIds().includes(chat_id)) {
         await audit(ctx.email, 'telegram.send', 'telegram', false, { reason: 'not_allowlisted' });
         return fail(res, 403, 'forbidden', 'Default deny: chat_id not in TELEGRAM_ALLOWED_IDS.');
