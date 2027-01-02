@@ -105,7 +105,7 @@ class TelegramDelivery:
     token_env = "B33KO_TELEGRAM_BOT_TOKEN"
 
     def __init__(self, token=None):
-        self.token = token or os.getenv(self.token_env, "")
+        self.token = token or os.getenv(self.token_env, "") or os.getenv("TELEGRAM_BOT_TOKEN", "")
 
     @property
     def configured(self):
