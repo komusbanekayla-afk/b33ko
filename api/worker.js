@@ -119,8 +119,8 @@ async function executeJob(job) {
     } catch (e) { return { ok: false, error: 'provider call failed: ' + String(e.message || e).slice(0, 400) }; }
   }
   if (job.kind === 'telegram_notify') {
-    const token = process.env.TELEGRAM_BOT_TOKEN || '';
-    if (!token) return { ok: false, error: 'unavailable: TELEGRAM_BOT_TOKEN not configured. Notification not sent.' };
+    const token = process.env.B33KO_TELEGRAM_BOT_TOKEN || process.env.TELEGRAM_BOT_TOKEN || '';
+    if (!token) return { ok: false, error: 'unavailable: B33KO_TELEGRAM_BOT_TOKEN not configured. Notification not sent.' };
     const allowed = (process.env.TELEGRAM_ALLOWED_IDS || '').split(',').map((s) => s.trim()).filter(Boolean);
     const chatId = String(payload.chat_id || '');
     if (!chatId || !allowed.includes(chatId)) return { ok: false, error: 'denied: chat_id is not in TELEGRAM_ALLOWED_IDS. Default deny.' };
