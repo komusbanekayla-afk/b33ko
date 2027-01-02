@@ -2,6 +2,7 @@ import { useState, type ReactNode } from 'react';
 import { NavLink, useNavigate } from 'react-router-dom';
 import { LayoutDashboard, Bot, ListChecks, Layers, CalendarClock, BookOpen, Workflow, ScrollText, Plug, Stamp, Stethoscope, Users, Settings as SettingsIcon, Database, FileText, ShieldCheck, LogOut, Menu, X, Send } from 'lucide-react';
 import { useAuth } from '../contexts/AuthContext';
+import FloatingAssistant from './FloatingAssistant';
 
 const NAV = [
   { section: 'Operate' },
@@ -105,6 +106,7 @@ export default function Layout({ children }: { children: ReactNode }) {
           </div>
         </header>
         <main id="main" className="mx-auto w-full max-w-6xl px-4 py-6 lg:px-8" tabIndex={-1}>{children}</main>
+        <FloatingAssistant />
       </div>
     </div>
   );

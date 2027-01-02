@@ -1,12 +1,15 @@
 import json
 import os
 import threading
+import time
+import tempfile
 import unittest
 import urllib.request
 from agent.memory import Memory
 from agent.plugins import PluginRegistry
 from agent.web import Backend, make_handler, serve
-from http.server import ThreadingHTTPServer
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from agent.browser_worker import BrowserJobStore, BrowserWorker
 
 
 class WebCase(unittest.TestCase):
@@ -177,5 +180,163 @@ class MiniAppEndpointsTest(WebCase):
         self.assertTrue(body["ok"])
 
 
+class TelegramBridgeTest(WebCase):
+    def setUp(self):
+        os.environ["HARK_TELEGRAM_SHARED_SECRET"] = "telegram-test-secret"
+
+    def tearDown(self):
+        os.environ.pop("HARK_TELEGRAM_SHARED_SECRET", None)
+        super().tearDown()
+
+    def test_bridge_rejects_missing_or_invalid_secret(self):
+        self.start()
+        payload = {"message": "hello", "project": "telegram-123", "chat_id": "123"}
+        code, _, _ = self.req("/internal/telegram/chat", method="POST", body=payload)
+        self.assertEqual(code, 401)
+        code, _, _ = self.req("/internal/telegram/chat", method="POST", body=payload,
+                              headers={"X-B33KO-Telegram-Secret": "wrong"})
+        self.assertEqual(code, 401)
+
+    def test_bridge_persists_and_rehydrates_conversation(self):
+        from unittest.mock import patch
+
+        self.start()
+        seen = {}
+
+        class FakeAgent:
+            def __init__(self, memory=None, plugins=None):
+                self.history = []
+
+            def run(self, message):
+                seen["history"] = list(self.history)
+                return "reply: " + message
+
+        headers = {"X-B33KO-Telegram-Secret": "telegram-test-secret"}
+        payload = {"message": "first message", "project": "telegram-123", "chat_id": "123"}
+        with patch("agent.core.Agent", FakeAgent):
+            code, body, _ = self.req("/internal/telegram/chat", method="POST",
+                                     body=payload, headers=headers)
+            self.assertEqual(code, 200)
+            self.assertEqual(body["reply"], "reply: first message")
+            payload["message"] = "second message"
+            code, body, _ = self.req("/internal/telegram/chat", method="POST",
+                                     body=payload, headers=headers)
+
+        self.assertEqual(code, 200)
+        self.assertEqual(body["reply"], "reply: second message")
+        self.assertEqual(seen["history"], [
+            {"role": "user", "content": "first message"},
+            {"role": "assistant", "content": "reply: first message"},
+        ])
+        saved = self.backend.memory.project_messages("telegram-123", 10)
+        self.assertEqual([row["role"] for row in saved],
+                         ["user", "assistant", "user", "assistant"])
+
+
 if __name__ == "__main__":
     unittest.main()
+
+
+class BrowserWorkerAPIIntegrationTest(WebCase):
+    """Exercise browser jobs through the authenticated HTTP API, not the store."""
+
+    def start(self, token="t-secret", origin=""):
+        super().start(token=token, origin=origin)
+        self.browser_tmp = tempfile.TemporaryDirectory()
+        self.fast_started = threading.Event()
+        self.slow_started = threading.Event()
+        fast_started = self.fast_started
+        slow_started = self.slow_started
+
+        class OriginHandler(BaseHTTPRequestHandler):
+            def do_GET(handler):
+                if handler.path == "/slow":
+                    slow_started.set()
+                    time.sleep(5)
+                else:
+                    fast_started.set()
+                payload = b"api browser integration result"
+                handler.send_response(200)
+                handler.send_header("Content-Type", "text/plain")
+                handler.send_header("Content-Length", str(len(payload)))
+                handler.end_headers()
+                try:
+                    handler.wfile.write(payload)
+                except (BrokenPipeError, ConnectionResetError):
+                    pass
+
+            def log_message(handler, *args):
+                pass
+
+        self.origin = ThreadingHTTPServer(("127.0.0.1", 0), OriginHandler)
+        self.origin_thread = threading.Thread(target=self.origin.serve_forever, daemon=True)
+        self.origin_thread.start()
+        store = BrowserJobStore(os.path.join(self.browser_tmp.name, "api-browser.sqlite"))
+        self.backend.browser_worker = BrowserWorker(
+            store, allowed_hosts=set(), allow_http_loopback=True
+        )
+
+    def tearDown(self):
+        try:
+            self.origin.shutdown()
+            self.origin.server_close()
+            self.origin_thread.join(timeout=2)
+            self.browser_tmp.cleanup()
+        except Exception:
+            pass
+        super().tearDown()
+
+    def test_submit_poll_retrieve_and_cancel_via_http_api(self):
+        self.start()
+        headers = {"Authorization": "Bearer t-secret"}
+        base = "http://127.0.0.1:%s" % self.origin.server_address[1]
+
+        code, submitted, _ = self.req(
+            "/api/browser/jobs",
+            method="POST",
+            body={"url": base + "/ok", "trace_id": "trace-browser-api-success"},
+            headers=headers,
+        )
+        self.assertEqual(code, 202)
+        job_id = submitted["job"]["id"]
+
+        deadline = time.monotonic() + 8
+        polled = None
+        while time.monotonic() < deadline:
+            code, body, _ = self.req("/api/browser/jobs/" + job_id, headers=headers)
+            self.assertEqual(code, 200)
+            polled = body["job"]
+            if polled["status"] in ("succeeded", "failed", "cancelled", "timed_out"):
+                break
+            time.sleep(0.03)
+        self.assertEqual(polled["status"], "succeeded", polled)
+        self.assertTrue(self.fast_started.is_set())
+
+        code, retrieved, _ = self.req("/api/browser/jobs/" + job_id, headers=headers)
+        self.assertEqual(code, 200)
+        self.assertEqual(retrieved["job"]["result"]["body"], "api browser integration result")
+        self.assertEqual(retrieved["job"]["trace_id"], "trace-browser-api-success")
+
+        code, second, _ = self.req(
+            "/api/browser/jobs",
+            method="POST",
+            body={"url": base + "/slow", "trace_id": "trace-browser-api-cancel"},
+            headers=headers,
+        )
+        self.assertEqual(code, 202)
+        cancel_id = second["job"]["id"]
+        self.assertTrue(self.slow_started.wait(4), "slow browser request never started")
+        code, active, _ = self.req("/api/browser/jobs/" + cancel_id, headers=headers)
+        self.assertEqual(code, 200)
+        self.assertIn(active["job"]["status"], ("running", "cancelling"))
+
+        code, cancelled, _ = self.req(
+            "/api/browser/jobs/" + cancel_id + "/cancel",
+            method="POST",
+            body={},
+            headers=headers,
+        )
+        self.assertEqual(code, 200)
+        self.assertEqual(cancelled["job"]["status"], "cancelled")
+        proc = self.backend.browser_worker.processes.get(cancel_id)
+        self.assertIsNone(proc, "cancelled API job retained a live worker process")

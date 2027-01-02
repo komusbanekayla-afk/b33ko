@@ -21,6 +21,7 @@ import Settings from './pages/Settings';
 import Backups from './pages/Backups';
 import Docs from './pages/Docs';
 import Verification from './pages/Verification';
+import Teams from './pages/Teams';
 import { useEffect, useState } from 'react';
 import { api } from './lib/api';
 import { Spinner } from './components/ui';
@@ -39,7 +40,7 @@ function RegisterGate({ children }: { children: React.ReactNode }) {
   return (
     <div className="card mx-auto mt-10 max-w-md text-center">
       <h1 className="text-xl font-black">Complete registration</h1>
-      <p className="mt-2 text-sm text-[#57534e]">Your sign-in works, but you have no platform role yet{role === null ? '' : `: ${role}`}. Register as a viewer (an admin can promote you). If you are the first user, you become admin.</p>
+      <p className="mt-2 text-sm text-[#57534e]">Your sign-in works, but you have no platform role yet{role === null ? '' : `: ${role}`}. Register as a viewer (an admin can promote you). An administrator must grant elevated access.</p>
       {err && <p className="mt-2 rounded-xl bg-red-100 p-2 text-sm text-red-900" role="alert">{err}</p>}
       <button onClick={register} disabled={busy} className="mt-4 rounded-full bg-[#141414] px-5 py-2 text-sm font-bold text-[#FFC800] disabled:opacity-50">{busy ? 'Registering…' : 'Register me'}</button>
     </div>
@@ -65,6 +66,7 @@ function Boot() {
       <Route path="/login" element={<Login />} />
       <Route path="/" element={<Shell><Overview /></Shell>} />
       <Route path="/agents" element={<Shell><Agents /></Shell>} />
+      <Route path="/teams" element={<Shell><Teams /></Shell>} />
       <Route path="/agents/:id" element={<Shell><AgentDetail /></Shell>} />
       <Route path="/tasks" element={<Shell><Tasks /></Shell>} />
       <Route path="/queue" element={<Shell><Queue /></Shell>} />

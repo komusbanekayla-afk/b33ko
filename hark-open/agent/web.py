@@ -35,6 +35,14 @@ class Backend:
         self._next_approval = 1
         self.token = os.getenv("HARK_API_TOKEN", "")
         self.origin = os.getenv("HARK_CORS_ORIGIN", "")
+        from .orchestration import TaskStore
+        self.tasks = TaskStore()
+        self.tasks.recover_interrupted()
+        from .notifications import NotificationQueue
+        self.notifications = NotificationQueue()
+        from .browser_worker import BrowserWorker
+        self.browser_worker = BrowserWorker()
+        self.browser_worker.run_queued()
 
     # -- approval helpers used by tests and UI --
     def request_approval(self, tool, args, by="api"):
@@ -134,6 +142,25 @@ def make_handler(backend):
             if parsed.path == "/api/approvals":
                 return self._send(200, {"pending": [
                     {"id": k, **v} for k, v in backend.pending_approvals.items()]})
+            if parsed.path == "/api/tasks":
+                return self._send(200, {"tasks": backend.tasks.list()})
+            if parsed.path == "/api/notifications":
+                return self._send(200, {"notifications": backend.notifications.list()})
+            if parsed.path == "/api/browser/jobs":
+                return self._send(200, {"jobs": backend.browser_worker.store.list()})
+            if parsed.path.startswith("/api/browser/jobs/"):
+                parts = parsed.path.strip("/").split("/")
+                if len(parts) == 4:
+                    job = backend.browser_worker.poll(parts[3])
+                    return self._send(404 if job is None else 200, {"job": job} if job else {"error": "job not found"})
+                return self._send(404, {"error": "browser job route not found"})
+            if parsed.path.startswith("/api/tasks/"):
+                parts = parsed.path.strip("/").split("/")
+                if len(parts) == 3:
+                    task = backend.tasks.get(parts[2])
+                    if not task: return self._send(404, {"error": "task not found"})
+                    return self._send(200, {"task": task, "events": backend.tasks.events(parts[2])})
+                return self._send(404, {"error": "task route not found"})
             if parsed.path == "/api/jobs":
                 from .jobs import JobStore
                 return self._send(200, {"jobs": JobStore(backend.memory).pending()})
@@ -146,6 +173,35 @@ def make_handler(backend):
 
         def do_POST(self):
             parsed = urllib.parse.urlparse(self.path)
+            if parsed.path == "/internal/telegram/chat":
+                import hmac
+                expected = os.getenv("HARK_TELEGRAM_SHARED_SECRET", "")
+                supplied = self.headers.get("X-B33KO-Telegram-Secret", "")
+                if not expected or not supplied or not hmac.compare_digest(supplied, expected):
+                    return self._send(401, {"error": "unauthorized"})
+                body = self._read_json()
+                msg = body.get("message")
+                project = str(body.get("project", ""))[:80]
+                chat_id = str(body.get("chat_id", ""))[:64]
+                if not isinstance(msg, str) or not msg.strip() or not project.startswith("telegram-") or not chat_id:
+                    return self._send(400, {"error": "message, telegram project and chat_id required"})
+                from .core import Agent
+                backend.memory.project_get_or_create(project)
+                agent = Agent(memory=backend.memory, plugins=backend.plugins)
+                history = backend.memory.project_messages(project, 40)
+                agent.history = [
+                    {"role": row["role"], "content": row["content"]}
+                    for row in history
+                    if row.get("role") in ("user", "assistant") and row.get("content")
+                ][-40:]
+                try:
+                    reply = agent.run(msg.strip()[:20000])
+                except Exception as exc:
+                    print("telegram agent error:", type(exc).__name__)
+                    return self._send(503, {"error": "agent temporarily unavailable"})
+                backend.memory.project_add_message(project, "user", msg.strip()[:20000])
+                backend.memory.project_add_message(project, "assistant", reply)
+                return self._send(200, {"reply": reply, "project": project})
             if not parsed.path.startswith("/api/"):
                 return self._send(404, {"error": "not found"})
             if not self._auth():
@@ -153,14 +209,26 @@ def make_handler(backend):
             body = self._read_json()
             if parsed.path == "/api/chat":
                 from .core import Agent
-                msg = str(body.get("message", ""))[:20000]
+                msg = str(body.get("message", ""))[:20000].strip()
                 if not msg:
                     return self._send(400, {"error": "message required"})
-                proj = str(body.get("project", "default"))[:60]
+                proj = str(body.get("project", "default"))[:60].strip()
+                if not proj:
+                    return self._send(400, {"error": "project required"})
                 backend.memory.project_get_or_create(proj)
-                backend.memory.project_add_message(proj, "user", msg)
                 agent = Agent(memory=backend.memory, plugins=backend.plugins)
-                reply = agent.run(msg)
+                history = backend.memory.project_messages(proj, 40)
+                agent.history = [
+                    {"role": row["role"], "content": row["content"]}
+                    for row in history
+                    if row.get("role") in ("user", "assistant") and row.get("content")
+                ][-40:]
+                try:
+                    reply = agent.run(msg)
+                except Exception as exc:
+                    print("web agent error:", type(exc).__name__)
+                    return self._send(503, {"error": "agent temporarily unavailable"})
+                backend.memory.project_add_message(proj, "user", msg)
                 backend.memory.project_add_message(proj, "assistant", reply)
                 return self._send(200, {"reply": reply, "project": proj})
             if parsed.path == "/api/approve":
@@ -195,6 +263,74 @@ def make_handler(backend):
                     "task", {"task": task}, priority=max(1, min(prio, 100)),
                     idempotency_key=str(body.get("idempotency_key", ""))[:120])
                 return self._send(200, {"ok": True, "job_id": jid, "ack": "queued"})
+            if parsed.path == "/api/browser/jobs":
+                try:
+                    job = backend.browser_worker.submit(
+                        url=body.get("url", ""),
+                        owner=str(body.get("owner", "dashboard"))[:120],
+                        trace_id=body.get("trace_id"),
+                        timeout_seconds=body.get("timeout_seconds", 20),
+                        cpu_seconds=body.get("cpu_seconds", 10),
+                        memory_bytes=body.get("memory_bytes", 256*1024*1024))
+                except (TypeError, ValueError) as exc:
+                    return self._send(400, {"error": str(exc)})
+                return self._send(202, {"job": job})
+            if parsed.path.startswith("/api/browser/jobs/"):
+                parts = parsed.path.strip("/").split("/")
+                if len(parts) == 5 and parts[4] == "cancel":
+                    job = backend.browser_worker.cancel(parts[3])
+                    return self._send(404 if job is None else 200, {"job": job} if job else {"error": "job not found"})
+                return self._send(404, {"error": "browser job route not found"})
+            if parsed.path == "/api/notifications":
+                if body.get("action") == "ack":
+                    item = backend.notifications.acknowledge(str(body.get("id", "")))
+                    if not item: return self._send(404, {"error": "notification not found"})
+                    return self._send(200, {"notification": item})
+                try:
+                    item, created = backend.notifications.enqueue(
+                        channel=body.get("channel", "dashboard"),
+                        recipient=body.get("recipient", "dashboard"),
+                        title=body.get("title", ""),
+                        body=body.get("body", ""),
+                        dedup_key=body.get("dedup_key", ""),
+                        payload=body.get("payload", {}))
+                except (TypeError, ValueError) as exc:
+                    return self._send(400, {"error": str(exc)})
+                return self._send(201 if created else 200, {"notification": item, "created": created})
+            if parsed.path == "/api/tasks":
+                from .orchestration import TaskStore
+                if self.command == "GET":
+                    return self._send(200, {"tasks": backend.tasks.list()})
+                if self.command != "POST":
+                    return self._send(405, {"error": "method not allowed"})
+                try:
+                    task, created = backend.tasks.create(
+                        department=body.get("department", "executive"),
+                        title=body.get("title", ""),
+                        payload=body.get("payload", {}),
+                        owner=str(body.get("owner", "dashboard"))[:120],
+                        agent_id=body.get("agent_id"),
+                        idempotency_key=body.get("idempotency_key"),
+                        max_attempts=body.get("max_attempts", 3))
+                except (TypeError, ValueError) as exc:
+                    return self._send(400, {"error": str(exc)})
+                return self._send(200 if not created else 201, {"task": task, "created": created})
+            if parsed.path.startswith("/api/tasks/"):
+                parts = parsed.path.strip("/").split("/")
+                if len(parts) == 4 and parts[3] == "cancel" and self.command == "POST":
+                    task = backend.tasks.cancel(parts[2], "dashboard")
+                    return self._send(404 if task is None else 200, {"task": task} if task else {"error": "task not found"})
+                if len(parts) == 4 and parts[3] == "run" and self.command == "POST":
+                    from .core import Agent
+                    def factory(task):
+                        return Agent(memory=backend.memory, plugins=backend.plugins)
+                    task = backend.tasks.run_once(factory, task_id=parts[2])
+                    return self._send(404 if task is None else 200, {"task": task} if task else {"error": "task not found or not ready"})
+                if len(parts) == 2 and self.command == "GET":
+                    task = backend.tasks.get(parts[1])
+                    if not task: return self._send(404, {"error": "task not found"})
+                    return self._send(200, {"task": task, "events": backend.tasks.events(parts[1])})
+                return self._send(405, {"error": "method not allowed"})
             if parsed.path == "/api/cron":
                 import time as _time
                 name = str(body.get("name", "")).strip()[:120]
@@ -237,8 +373,10 @@ def make_handler(backend):
 
 
 def serve(host=None, port=None, backend=None):
-    host = host or os.getenv("HARK_HOST", "127.0.0.1")
-    port = int(port or os.getenv("HARK_PORT", "8787"))
+    # Render and other container hosts require binding to all interfaces.
+    # PORT is supplied by the hosting platform; retain HARK_PORT for local use.
+    host = host or os.getenv("HARK_HOST", "0.0.0.0")
+    port = int(port or os.getenv("PORT") or os.getenv("HARK_PORT", "8787"))
     srv = ThreadingHTTPServer((host, port), make_handler(backend or Backend()))
     print(f"Hark backend on http://{host}:{port} (token auth on /api/*)")
     srv.serve_forever()

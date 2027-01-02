@@ -35,7 +35,7 @@ export default async function handler(req, res) {
       // Get user role from app_users table
       const { data: appUser, error: appError } = await supabase
         .from('app_users')
-        .select('role')
+        .select('role,active,email')
         .eq('auth_id', userId)
         .single();
 
@@ -43,7 +43,8 @@ export default async function handler(req, res) {
         console.error('App user lookup error:', appError);
       }
 
-      userRole = appUser?.role || 'viewer';
+      if (appUser && appUser.active === false) return fail(res, 403, 'forbidden', 'Account is inactive');
+      userRole = appUser?.role || null;
       userRow = appUser;
     } catch (e) {
       console.error('JWT verification failed:', e);
@@ -58,10 +59,7 @@ export default async function handler(req, res) {
 
   // GET /me
   if (req.method === 'GET' && req.query.me === '1') {
-    if (!userRole) {
-      return fail(res, 401, 'unauthenticated', 'Authentication required');
-      return;
-    }
+    if (!userRow) return ok(res, { registered: false, email: userEmail, role: null, user: null });
     return ok(res, { registered: true, email: userEmail, role: userRole, user: userRow });
   }
 
@@ -76,13 +74,13 @@ export default async function handler(req, res) {
       // Check if already registered
       const { data: existing, error: existingErr } = await supabase
         .from('app_users')
-        .select('id')
+        .select('id,role,active')
         .eq('auth_id', userId)
         .single();
 
       if (existing) {
-        const role = existing.role || 'viewer';
-        return ok(res, { registered: true, role });
+        if (existing.active === false) return fail(res, 403, 'forbidden', 'Account is inactive');
+        return ok(res, { registered: true, role: existing.role || 'viewer' });
       }
 
       // Create new user

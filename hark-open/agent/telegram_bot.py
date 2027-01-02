@@ -21,7 +21,9 @@ SUPPORTED_MEDIA = ("document", "photo", "voice")
 
 class TelegramGateway:
     def __init__(self, token=None, allowed=None):
-        self.token = token or os.environ["TELEGRAM_BOT_TOKEN"]
+        self.token = token or os.getenv("B33KO_TELEGRAM_BOT_TOKEN") or os.getenv("TELEGRAM_BOT_TOKEN")
+        if not self.token:
+            raise SystemExit("Set B33KO_TELEGRAM_BOT_TOKEN; refusing to start without a bot token.")
         raw = allowed if allowed is not None else os.getenv("TELEGRAM_ALLOWED_IDS", "")
         self.allowed = {int(x) for x in str(raw).replace(" ", "").split(",") if x}
         if not self.allowed:

@@ -15,8 +15,8 @@ function allowedIds() {
 }
 
 async function tg(method, params) {
-  const token = process.env.TELEGRAM_BOT_TOKEN || '';
-  if (!token) throw new Error('TELEGRAM_BOT_TOKEN not configured');
+  const token = process.env.B33KO_TELEGRAM_BOT_TOKEN || process.env.TELEGRAM_BOT_TOKEN || '';
+  if (!token) throw new Error('B33KO_TELEGRAM_BOT_TOKEN not configured');
   const r = await fetch('https://api.telegram.org/bot' + token + '/' + method, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(params) });
   return r.json().catch(() => ({}));
 }
@@ -35,8 +35,26 @@ export function parseCommand(text) {
 async function handleUpdate(msg) {
   const chatId = msg && msg.chat ? String(msg.chat.id) : '';
   const fromId = msg && msg.from ? String(msg.from.id) : '';
-  const allowed = allowedIds();
-  if (!chatId || (!allowed.includes(chatId) && !allowed.includes(fromId))) return { handled: false, reason: 'not_allowlisted' };
+  if (!chatId || !fromId) return { handled: false, reason: 'invalid_identity' };
+  // Database allowlist is canonical. Fall back to environment IDs only when
+  // the database table is not yet deployed; this remains fail-closed if empty.
+  let permitted = false;
+  try {
+    const { data, error } = await supabase.from('telegram_allowed_users')
+      .select('telegram_user_id').eq('telegram_user_id', fromId).eq('enabled', true).maybeSingle();
+    if (!error) permitted = !!data;
+    else if (error.code !== '42P01' && error.code !== 'PGRST205') {
+      console.error('Telegram allowlist lookup failed:', error.code || 'unknown');
+      return { handled: false, reason: 'allowlist_unavailable' };
+    } else {
+      const legacy = allowedIds();
+      permitted = legacy.includes(fromId) || legacy.includes(chatId);
+    }
+  } catch (error) {
+    console.error('Telegram allowlist lookup failed:', error && error.name ? error.name : 'Error');
+    return { handled: false, reason: 'allowlist_unavailable' };
+  }
+  if (!permitted) return { handled: false, reason: 'not_allowlisted' };
   const text = (msg.text || '').trim();
   if (!text) { await tg('sendMessage', { chat_id: chatId, text: 'I only understand text commands. Try /help.' }); return { handled: true }; }
   const { command, arg } = parseCommand(text);
@@ -93,8 +111,34 @@ async function handleUpdate(msg) {
     return { handled: true };
   }
   if (command === 'message') {
-    await send('Noted. Use /task <title> to file this as a task, or /help for commands.');
-    return { handled: true };
+    const agentUrl = process.env.HARK_AGENT_URL || '';
+    const sharedSecret = process.env.HARK_TELEGRAM_SHARED_SECRET || '';
+    if (!agentUrl || !sharedSecret) {
+      await send('My AI agent service is not connected yet. Your message was not processed. Please try again later.');
+      return { handled: true, reason: 'agent_not_configured' };
+    }
+    try {
+      const endpoint = new URL('/internal/telegram/chat', agentUrl);
+      const response = await fetch(endpoint, {
+        method: 'POST',
+        headers: { 'content-type': 'application/json', 'x-b33ko-telegram-secret': sharedSecret },
+        body: JSON.stringify({ message: arg, project: 'telegram-' + chatId, chat_id: chatId }),
+        signal: AbortSignal.timeout(45000),
+      });
+      const result = await response.json().catch(() => ({}));
+      if (!response.ok || typeof result.reply !== 'string' || !result.reply.trim()) {
+        console.error('Telegram agent bridge failed:', response.status);
+        await send('I could not reach my AI agent just now. Your message was not processed; please try again shortly.');
+        return { handled: true, reason: 'agent_unavailable' };
+      }
+      await send(result.reply);
+      await activity('telegram:' + chatId, 'telegram.agent_reply', 'telegram', chatId, {});
+      return { handled: true, agent: true };
+    } catch (e) {
+      console.error('Telegram agent bridge error:', e && e.name ? e.name : 'Error');
+      await send('My AI agent is temporarily unavailable. Your message was not processed; please try again shortly.');
+      return { handled: true, reason: 'agent_unavailable' };
+    }
   }
   await send('Unknown command. Try /help.');
   return { handled: true };
@@ -112,7 +156,7 @@ export default async function handler(req, res) {
       await audit('telegram', 'telegram.webhook', 'telegram', false, { reason: 'bad_secret' });
       return fail(res, 401, 'unauthenticated', 'Invalid webhook secret.');
     }
-    if (!process.env.TELEGRAM_BOT_TOKEN) return fail(res, 503, 'unavailable', 'Bot token not configured.');
+    if (!(process.env.B33KO_TELEGRAM_BOT_TOKEN || process.env.TELEGRAM_BOT_TOKEN)) return fail(res, 503, 'unavailable', 'Bot token not configured.');
     const body = readBody(req);
     try {
       if (body.message) {
@@ -126,7 +170,7 @@ export default async function handler(req, res) {
   if (ctx.error || !ctx.role) return deny(res, ctx, 'telegram.read', 'telegram');
   try {
     if (req.method === 'GET') {
-      const tokenSet = !!(process.env.TELEGRAM_BOT_TOKEN || '');
+      const tokenSet = !!(process.env.B33KO_TELEGRAM_BOT_TOKEN || process.env.TELEGRAM_BOT_TOKEN || '');
       const allowed = allowedIds();
       let bot = null;
       if (tokenSet && req.query.live === '1') {
@@ -146,7 +190,7 @@ export default async function handler(req, res) {
       const chat_id = v.str(body.chat_id, 64);
       const text = v.str(body.text, 4000);
       if (!chat_id || !text) return fail(res, 400, 'validation', 'chat_id and text are required.');
-      if (!(process.env.TELEGRAM_BOT_TOKEN || '')) return fail(res, 503, 'unavailable', 'TELEGRAM_BOT_TOKEN not configured. Message not sent.');
+      if (!(process.env.B33KO_TELEGRAM_BOT_TOKEN || process.env.TELEGRAM_BOT_TOKEN || '')) return fail(res, 503, 'unavailable', 'B33KO_TELEGRAM_BOT_TOKEN not configured. Message not sent.');
       if (!allowedIds().includes(chat_id)) {
         await audit(ctx.email, 'telegram.send', 'telegram', false, { reason: 'not_allowlisted' });
         return fail(res, 403, 'forbidden', 'Default deny: chat_id not in TELEGRAM_ALLOWED_IDS.');
