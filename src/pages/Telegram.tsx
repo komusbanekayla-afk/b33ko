@@ -38,7 +38,7 @@ export default function Telegram() {
   const addUser = async (e: React.FormEvent) => {
     e.preventDefault();
     const id = telegramUserId.trim();
-    if (!/^\\d{1,20}$/.test(id)) { notify('err', 'Enter the numeric Telegram user ID.'); return; }
+    if (!/^[0-9]{1,20}$/.test(id)) { notify('err', 'Enter the numeric Telegram user ID.'); return; }
     try {
       await api('/api/telegram-users', { method: 'POST', body: { telegram_user_id: id, display_name: displayName.trim() } });
       setTelegramUserId(''); setDisplayName('');
